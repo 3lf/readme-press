@@ -90,6 +90,22 @@ test('a hidden heading reserves its GitHub fragment without a printed target', a
   await assert.rejects(run(), /a.md:3: No printed target for b.md#intro/u);
 });
 
+test('literal and generated heading suffixes reserve their final names in source order', async (t) => {
+  const { run, put } = await setup(t, {
+    'a.md': '# Links\n\n[One](b.md#intro-1) [Two](b.md#intro-2) [Three](b.md#intro-2-1)',
+    'b.md': [
+      '# Title', '', '<!-- web-only:start -->', '', '## Intro', '', '<!-- web-only:end -->', '',
+      '## Intro 1', '', '## Intro', '', '## Intro 2',
+    ].join('\n'),
+  });
+  const { chapters, expectedLinks } = await run();
+  const headings = chapters[1].subheadings.map((heading) => heading.slug);
+  assert.deepEqual(headings.map((slug) => slug.slice(slug.indexOf('intro'))), ['intro-1', 'intro-2', 'intro-2-1']);
+  assert.deepEqual(expectedLinks.map((link) => link.target), headings.map((slug) => '#' + slug));
+  put('a.md', '# Links\n\n[Hidden](b.md#intro)');
+  await assert.rejects(run(), /No printed target for b.md#intro/u);
+});
+
 test('a linked image has one source occurrence and keeps its title and variants', async (t) => {
   const { run, put } = await setup(t, {
     'a.md': '# One\n\n[![Diagram](plot.png)](b.md "Read more")',
@@ -122,6 +138,51 @@ test('two chapters can reuse a footnote label and link back to each reference', 
     assert.equal(references.length, i === 0 ? 2 : 1);
     assert.deepEqual(targets, [...references.map(() => note), ...references]);
   }
+});
+
+test('ordinary heading links do not select footnote definitions or return anchors', async (t) => {
+  const { run, put } = await setup(t, {
+    'one.md': [
+      '# One', '', '[Topic](#user-content-fn-1) [Back](#user-content-fnref-1) A[^1].', '',
+      '## User content fn 1', '', '<a id="user-content-fnref-1"></a>', '', '## Return topic', '', '[^1]: Note.',
+    ].join('\n'),
+  });
+  const { chapters: [chapter], expectedLinks } = await run();
+  const [topic, back, note, reference] = expectedLinks;
+  assert.equal(topic.target, '#' + chapter.subheadings[0].slug);
+  assert.equal(back.target, '#' + chapter.subheadings[1].slug);
+  assert.equal(note.target, '#' + chapter.html.match(/<li id="([^"]+)"/u)[1]);
+  assert.equal(reference.target, '#' + chapter.html.match(/<a [^>]*id="([^"]+)"[^>]*data-footnote-ref/u)[1]);
+  put('one.md', '# One\n\n[Missing](#user-content-fn-1) A[^1].\n\n[^1]: Note.');
+  await assert.rejects(run(), /No printed target for #user-content-fn-1/u);
+});
+
+test('a numbered footnote label cannot overwrite the second reference to a shorter label', async (t) => {
+  const { run } = await setup(t, {
+    'one.md': '# One\n\nA[^x] B[^x] C[^x-2]\n\n[^x]: First.\n\n[^x-2]: Second.',
+  });
+  const { chapters: [chapter], expectedLinks } = await run();
+  const refs = [...chapter.html.matchAll(/<a [^>]*id="([^"]+)"[^>]*data-footnote-ref/gu)].map((m) => m[1]);
+  const notes = [...chapter.html.matchAll(/<li id="([^"]+)"/gu)].map((m) => m[1]);
+  assert.equal(new Set([...refs, ...notes]).size, 5);
+  assert.deepEqual(expectedLinks.map((link) => link.target.slice(1)), [notes[0], notes[0], notes[1], ...refs]);
+});
+
+test('a single-file book keeps the original heading IDs when a footnote requests the same names', async (t) => {
+  const { run } = await setup(t, {
+    'one.md': [
+      '# Hello', '', '# Index', '', '# One', '', '[Topic](#rp-footnotes-2-1) A[^1].', '',
+      '## RP footnotes 2', '', '## RP footnotes 2 1', '', '## RP footnotes 2 1 note', '', '[^1]: Note.',
+    ].join('\n'),
+  }, {
+    source: 'one.md', sourceMap: true,
+    structure: { introHeading: 'Hello', githubTocHeading: 'Index', parts: [{ title: 'Book', startHeading: 'One' }] },
+  });
+  const { chapters, expectedLinks } = await run();
+  const ids = [...chapters[1].html.matchAll(/ id="([^"]+)"/gu)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(expectedLinks[0].target, '#rp-footnotes-2-1');
+  for (const link of expectedLinks) assert.ok(ids.includes(link.target.slice(1)));
 });
 
 test('only mapped links inherit the repository protocol for sources in both modes', async (t) => {

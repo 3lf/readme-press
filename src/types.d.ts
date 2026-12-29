@@ -78,7 +78,7 @@ interface BookStructure {
 
 /** Only a list of source files can omit the structure. */
 type BookSource =
-  | { source?: string; structure: BookStructure }
+  | { source?: string | string[]; structure: BookStructure }
   | { source: string[]; structure?: BookStructure };
 
 export type ReadmePressConfig = ConfigOptions & BookSource;

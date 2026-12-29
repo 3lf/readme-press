@@ -55,6 +55,36 @@ defineConfig({ ...defaults, source: 'README.md' });
 defineBook(defaults);
 
 declare const tree: unknown;
+declare const source: string | string[];
+declare const raw: unknown;
+const structured = { ...defaults, structure: config.structure };
+const arrayBook = { ...structured, source: sources };
+const hidden: typeof structured = arrayBook;
+const dynamic: ReadmePressConfig = { ...structured, source };
+for (const define of [defineConfig, defineBook]) {
+  define({ ...structured, source });
+  // @ts-expect-error The source could be a string.
+  define({ ...defaults, source });
+}
+for (const validate of [validateConfig, validateBook]) {
+  const result = validate(hidden).config;
+  selectBook(tree, result.structure);
+  // @ts-expect-error The input type hides the array.
+  result.source?.toLowerCase();
+  if (Array.isArray(result.source)) result.source.map((path) => path.toLowerCase());
+  validate(config).config.source.toLowerCase();
+  validate(arrayBook).config.source.map((path) => path.toLowerCase());
+  selectBook(tree, validate(arrayBook).config.structure);
+  selectBook(tree, validate(dynamic).config.structure);
+  const unknownBook = validate(raw).config;
+  // @ts-expect-error An unknown input can omit the structure.
+  selectBook(tree, unknownBook.structure);
+  if (unknownBook.structure) selectBook(tree, unknownBook.structure);
+  // @ts-expect-error A raw input can contain an array.
+  unknownBook.source?.toLowerCase();
+  if (typeof unknownBook.source === 'string') unknownBook.source.toLowerCase();
+}
+
 const single: ReadmePressConfig = config;
 selectBook(tree, single.structure);
 selectBook(tree, checked.config.structure);
@@ -64,6 +94,8 @@ validateConfig(chapters).config.source.map((path) => path.toUpperCase());
 selectBook(tree, validateConfig(chapters).config.structure);
 for (const load of [loadConfig, loadBook]) {
   const loaded = await load();
+  const mixed: LoadedConfig = { ...loaded, source, structure: config.structure };
+  selectBook(tree, mixed.structure);
   const list: LoadedConfig = { ...loaded, source: sources, structure: undefined };
   // @ts-expect-error A normalized single-file book also requires a structure.
   const invalid: LoadedConfig = { ...list, source: 'README.md' };

@@ -293,9 +293,13 @@ export class GithubSlugger {
   constructor() { this.counts = new Map(); }
   slug(text) {
     const base = githubSlugChars(text);
-    const n = this.counts.get(base) ?? 0;
-    this.counts.set(base, n + 1);
-    return n === 0 ? base : `${base}-${n}`;
+    // A literal "Intro 1" and a repeated "Intro" both request "intro-1".
+    let name = base;
+    let suffix = this.counts.get(base) ?? 0;
+    while (this.counts.has(name)) name = `${base}-${++suffix}`;
+    this.counts.set(base, suffix);
+    if (name !== base) this.counts.set(name, 0);
+    return name;
   }
 }
 
@@ -519,8 +523,9 @@ function renderImages(root, ctx) {
     const alt = escapeHtmlAttribute(node.alt || ctx.labels?.imageAlt || 'Image');
     const linked = parent.type === 'link' || parent.type === 'linkReference';
     const inline = linked && parent.children.length > 1;
-    const img = `<img${inline ? marker : ''} src="${image.normalUrl}"${imageDataAttributes(image)}${dims} alt="${alt}">`;
     const classes = `diagram${tall}${special}`;
+    const inlineAttrs = inline ? ` class="${escapeHtmlAttribute(classes)}"${marker}` : '';
+    const img = `<img${inlineAttrs} src="${image.normalUrl}"${imageDataAttributes(image)}${dims} alt="${alt}">`;
     if (linked) {
       // A figure inside an anchor can split the anchor during HTML repair.
       // Keep mixed text and images inline. Wrap a standalone link in a figure.
@@ -634,11 +639,28 @@ const ICONS = {
 
 /* ---------------- hast-level passes ---------------- */
 
+// Remark appends "-2" to the second use of a note. Give each label a
+// numeric key so a label such as "x-2" cannot take the return link for "x".
+function numberFootnoteLabels(root) {
+  const keys = new Map();
+  visit(root, ['footnoteReference', 'footnoteDefinition'], (node) => {
+    const label = node.identifier.toUpperCase();
+    if (!keys.has(label)) keys.set(label, String(keys.size + 1));
+    node.identifier = keys.get(label);
+  });
+}
+
 // Remark restarts the footnote count for each chapter. Only register the
 // targets it actually printed, including each return link for repeated notes.
-function indexFootnotes(tree, chapterNumber) {
+function indexFootnotes(tree, chapterNumber, headings) {
   const targets = new Map();
-  const label = `rp-footnotes-${chapterNumber}`;
+  // In single-file books, a heading can already use the proposed ID.
+  const unique = (id) => {
+    while (headings.has(id)) id += '-note';
+    return id;
+  };
+  const prefix = `rp-footnotes-${chapterNumber}`;
+  const label = unique(prefix);
   visit(tree, 'element', ({ tagName, properties }, _, parent) => {
     const id = properties?.id;
     if (tagName === 'h2' && id === 'footnote-label' && parent.properties?.dataFootnotes !== undefined) {
@@ -648,7 +670,7 @@ function indexFootnotes(tree, chapterNumber) {
     if (tagName === 'a' && properties?.dataFootnoteRef !== undefined) {
       properties.ariaDescribedBy = [label];
     } else if (tagName !== 'li' || !id?.startsWith('user-content-fn-')) return;
-    properties.id = `${label}-${targets.size + 1}`;
+    properties.id = unique(`${prefix}-${targets.size + 1}`);
     targets.set('#' + id, '#' + properties.id);
   });
   return targets;
@@ -703,11 +725,13 @@ function hastPasses(tree, ctx, chapterNumber) {
   // 2) internal links: keep if target exists in the sliced book, else unwrap.
   // Repository-relative document links must become public URLs before the PDF
   // renderer resolves them against its localhost build server.
-  const footnotes = (ctx.documents || ctx.expectedLinks) && indexFootnotes(tree, chapterNumber);
+  const footnotes = ctx.printedHeadings && indexFootnotes(tree, chapterNumber, ctx.printedHeadings);
   visit(tree, 'element', (node, index, parent) => {
     if (node.tagName !== 'a' || !parent) return;
     const href = node.properties?.href ?? '';
-    if (footnotes?.has(href)) {
+    const footnoteLink = node.properties?.dataFootnoteRef !== undefined
+      || node.properties?.dataFootnoteBackref !== undefined;
+    if (footnoteLink && footnotes?.has(href)) {
       node.properties.href = footnotes.get(href);
     } else if (ctx.expectedLinks && href.startsWith('//')) {
       node.properties.href = new URL(href, ctx.repository.url).href;
@@ -1023,8 +1047,8 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     applyRawHtmlPolicy(root, ctx);
     cleanedChapters.push({ chapter, root, subheadings, source });
   }
+  if (multi || config.sourceMap) ctx.printedHeadings = new Set(ctx.headings.map((h) => h.slug));
   if (multi) {
-    ctx.printedHeadings = new Set(ctx.headings.map((h) => h.slug));
     for (const doc of ctx.documents.values()) {
       doc.firstPrinted = [...doc.anchors.values()].find((slug) => ctx.printedHeadings.has(slug));
     }
@@ -1059,6 +1083,7 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
   const rendered = [];
   for (const { chapter, root, subheadings, source } of cleanedChapters) {
     selectSource(source);
+    if (multi || config.sourceMap) numberFootnoteLabels(root);
     const hast = await processor.run(root);
     registerRawHtmlImages(hast, ctx);
     hastPasses(hast, ctx, chapter.number);

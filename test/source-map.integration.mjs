@@ -32,12 +32,13 @@ test('PDF links preserve chapter footnotes, a nested file, an image and a public
   writeFileSync(join(folder, 'book.yml'), 'name: Manual');
   writeFileSync(join(folder, 'index.md'), '# Hello\n\n# Contents');
   writeFileSync(join(folder, 'a.md'), [
-    '# One', '', 'First[^1] and again[^1].', '', '[![Chart](chart.png)](b.md#intro-1)', '',
-    '[Web](//example.org/x) and [file](book.yml).', '', '[^1]: First note.',
+    '# One', '', 'First[^x] and again[^x]. Another[^x-2].', '', '[![Chart](chart.png)](b.md#intro-1)', '',
+    '[Web](//example.org/x) and [file](book.yml).', '', '[See topic](#user-content-fn-1)', '',
+    '## User content fn 1', '', '[^x]: First note.', '', '[^x-2]: Another note.',
   ].join('\n'));
   writeFileSync(join(folder, 'b.md'), [
     '# Two', '', '<!-- web-only:start -->', '', '## Intro', '', '<!-- web-only:end -->', '',
-    '## Intro', '', 'Second[^1] and again[^1].', '', '[^1]: Second note.',
+    '## Intro 1', '', '[Next](#intro-2)', '', '## Intro', '', 'Second[^x] and again[^x].', '', '[^x]: Second note.',
   ].join('\n'));
   const options = { configFile, quality: 'all', releaseVersion: 'v0.4.0' };
   const manifest = await runBuild(options);
@@ -47,6 +48,11 @@ test('PDF links preserve chapter footnotes, a nested file, an image and a public
     assert.ok(links.some((link) => link.uri === 'https://example.org/x'));
     assert.ok(links.some((link) => link.uri === 'https://example.org/project/blob/v0.4.0/manual/book.yml'));
     const intro = blocks.find((block) => block.file === 'b.md' && block.line === 9);
+    const next = blocks.find((block) => block.file === 'b.md' && block.line === 13);
+    assert.notEqual(intro.section, next.section);
+    assert.ok(links.some((link) => link.file === 'b.md' && link.line === 11 && link.target === '#' + next.section));
+    const topic = blocks.find((block) => block.file === 'a.md' && block.line === 11);
+    assert.ok(links.some((link) => link.file === 'a.md' && link.line === 9 && link.target === '#' + topic.section));
     const images = links.filter((link) => link.file === 'a.md' && link.line === 5);
     assert.equal(new Set(images.map((image) => image.anchor)).size, 1);
     for (const image of images) {
@@ -58,8 +64,13 @@ test('PDF links preserve chapter footnotes, a nested file, an image and a public
     for (const file of ['a.md', 'b.md']) {
       const notes = links.filter((link) => link.file === file && link.target.startsWith('#rp-footnotes-'));
       const targets = new Set(notes.map((link) => link.destination));
-      assert.equal(targets.size, 3);
-      assert.equal(new Set(notes.map((link) => link.anchor)).size, 4);
+      const references = file === 'a.md' ? 3 : 2;
+      const byAnchor = new Map(notes.map((link) => [link.anchor, link.destination]));
+      assert.equal(byAnchor.size, 2 * references);
+      const destinations = [...byAnchor.keys()].sort((a, b) => a - b).map((anchor) => byAnchor.get(anchor));
+      assert.equal(destinations[0], destinations[1]);
+      assert.equal(new Set(destinations.slice(references)).size, references);
+      assert.equal(targets.size, file === 'a.md' ? 5 : 3);
       for (const note of notes) assert.equal(note.destinationPage, note.page);
       for (const dest of targets) {
         assert.ok(!allTargets.has(dest));
