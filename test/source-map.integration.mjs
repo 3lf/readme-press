@@ -4,10 +4,70 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { PDFDocument, PDFName } from 'pdf-lib';
+import sharp from 'sharp';
 import { runBuild } from '../src/build.mjs';
 import { runQa } from '../src/qa.mjs';
 import { inspectSourceMap } from '../src/source-map.mjs';
 import { checkPdfLinks } from '../src/pdf-links.mjs';
+
+test('PDF links preserve chapter footnotes, a nested file, an image and a public URL', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'press-links-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const folder = join(root, 'manual');
+  mkdirSync(folder);
+  writeFileSync(join(root, '.git'), 'gitdir: worktree\n');
+  const configFile = join(folder, 'book.mjs');
+  const settings = {
+    source: ['index.md', 'a.md', 'b.md'],
+    structure: {
+      introHeading: 'Hello', githubTocHeading: 'Contents',
+      parts: [{ title: 'Part one', startHeading: 'One' }, { title: 'Part two', startHeading: 'Two' }],
+    },
+    metadata: { title: 'Reader links', author: 'Lee', edition: '1', language: 'en' },
+    repository: { url: 'https://example.org/project' },
+  };
+  writeFileSync(configFile, `export default ${JSON.stringify(settings)};`);
+  await sharp({ create: { width: 120, height: 60, channels: 3, background: '#ff8000' } })
+    .png().toFile(join(folder, 'chart.png'));
+  writeFileSync(join(folder, 'book.yml'), 'name: Manual');
+  writeFileSync(join(folder, 'index.md'), '# Hello\n\n# Contents');
+  writeFileSync(join(folder, 'a.md'), [
+    '# One', '', 'First[^1] and again[^1].', '', '[![Chart](chart.png)](b.md#intro-1)', '',
+    '[Web](//example.org/x) and [file](book.yml).', '', '[^1]: First note.',
+  ].join('\n'));
+  writeFileSync(join(folder, 'b.md'), [
+    '# Two', '', '<!-- web-only:start -->', '', '## Intro', '', '<!-- web-only:end -->', '',
+    '## Intro', '', 'Second[^1] and again[^1].', '', '[^1]: Second note.',
+  ].join('\n'));
+  const options = { configFile, quality: 'all', releaseVersion: 'v0.4.0' };
+  const manifest = await runBuild(options);
+  await runQa(options);
+  for (const output of [manifest.outputs.normal, manifest.outputs.high]) {
+    const { links, blocks } = JSON.parse(readFileSync(join(folder, 'dist', output.sourceMap.file), 'utf8'));
+    assert.ok(links.some((link) => link.uri === 'https://example.org/x'));
+    assert.ok(links.some((link) => link.uri === 'https://example.org/project/blob/v0.4.0/manual/book.yml'));
+    const intro = blocks.find((block) => block.file === 'b.md' && block.line === 9);
+    const images = links.filter((link) => link.file === 'a.md' && link.line === 5);
+    assert.equal(new Set(images.map((image) => image.anchor)).size, 1);
+    for (const image of images) {
+      assert.ok(image.width > 0 && image.height > 0);
+      assert.equal(image.target, '#' + intro.section);
+      assert.equal(image.destinationPage, intro.pages[0]);
+    }
+    const allTargets = new Set();
+    for (const file of ['a.md', 'b.md']) {
+      const notes = links.filter((link) => link.file === file && link.target.startsWith('#rp-footnotes-'));
+      const targets = new Set(notes.map((link) => link.destination));
+      assert.equal(targets.size, 3);
+      assert.equal(new Set(notes.map((link) => link.anchor)).size, 4);
+      for (const note of notes) assert.equal(note.destinationPage, note.page);
+      for (const dest of targets) {
+        assert.ok(!allTargets.has(dest));
+        allTargets.add(dest);
+      }
+    }
+  }
+});
 
 test('real PDF maps a long table and detects two swapped destinations with equal link counts', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'press-pages-'));

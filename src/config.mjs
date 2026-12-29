@@ -104,6 +104,15 @@ function resolveConfigFile(configRoot, value, fallback) {
   return resolve(configRoot, value ?? fallback);
 }
 
+// A checkout has a .git directory. A linked worktree has a .git file.
+// This root only supplies the URL prefix. File access still uses contentRoot.
+function repositoryRoot(contentRoot) {
+  for (let dir = contentRoot; ; dir = dirname(dir)) {
+    if (existsSync(resolve(dir, '.git'))) return dir;
+    if (dir === dirname(dir)) return contentRoot;
+  }
+}
+
 export async function loadConfig(configFile = 'readme-press.config.mjs', cwd = process.cwd()) {
   const absoluteConfig = resolve(cwd, configFile);
   if (!existsSync(absoluteConfig)) throw new Error(`README Press config not found: ${absoluteConfig}`);
@@ -178,6 +187,7 @@ export async function loadConfig(configFile = 'readme-press.config.mjs', cwd = p
     configRoot,
     projectRoot: configRoot,
     contentRoot: canonicalContentRoot,
+    repositoryRoot: repositoryRoot(canonicalContentRoot),
     packageRoot: PACKAGE_ROOT,
     validationDiagnostics: validation.diagnostics,
     sourcePath,

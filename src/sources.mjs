@@ -56,7 +56,7 @@ function expandReferences(tree) {
 }
 
 // Only top-level comments delimit web navigation. Never scan the text of code fences.
-export function removeWebParts(tree, file) {
+function removeWebParts(tree, file) {
   let open = false;
   tree.children = tree.children.filter((node) => {
     const marker = node.type === 'html' && node.value.match(/^<!--\s*web-only:(start|end)\s*-->\s*$/mu);
@@ -100,6 +100,12 @@ export function indexDocument(tree, source, slugger, rawHtml) {
   const anchors = new Map();
   const aliases = [];
   const nodes = [];
+  // GitHub allocates names before we remove the headings that appear only online.
+  const names = new Map();
+  for (const node of tree.children) {
+    if (node.type === 'heading') names.set(node, slugger.slug(text(node, { includeHtml: false }).trim()));
+  }
+  removeWebParts(tree, source.file);
   expandReferences(tree);
   for (const node of tree.children) {
     if (rawHtml !== 'deny' && node.type === 'paragraph' && node.children[0]?.type === 'html') {
@@ -110,7 +116,7 @@ export function indexDocument(tree, source, slugger, rawHtml) {
       }
     }
     if (node.type === 'heading') {
-      const name = slugger.slug(text(node, { includeHtml: false }).trim());
+      const name = names.get(node);
       node.data = { ...node.data, bookSlug: `s-${fileId}-${name}` };
       for (const key of [...aliases, name]) {
         if (anchors.has(key)) throw new Error(`${source.file}:${node.position.start.line}: Duplicate anchor #${key}`);
@@ -164,7 +170,8 @@ export function resolveBookLink(href, ctx, line) {
   const { path } = target;
   const doc = ctx.documents.get(path);
   if (!doc) {
-    const file = portable(relative(realpathSync(ctx.projectRoot), path)).split('/').map(encodeURIComponent).join('/');
+    const file = portable(relative(ctx.repositoryRoot ?? realpathSync(ctx.projectRoot), path))
+      .split('/').map(encodeURIComponent).join('/');
     const rest = href.slice(ref.length);
     const branch = ctx.releaseVersion ?? ctx.sourceCommit ?? ctx.repository.branch ?? 'main';
     const route = statSync(path).isDirectory() ? 'tree' : 'blob';

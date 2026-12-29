@@ -1,13 +1,23 @@
 import {
   ReadmePressError,
+  defineConfig as defineBook,
+  loadConfig,
   normalizeReleaseVersion,
   runBuild,
   runQa,
+  selectBook,
+  sourcesFromToc,
   transformReadme,
   validateConfig,
   type BuildManifest,
+  type LoadedConfig,
 } from 'readme-press';
-import { defineConfig, type ReadmePressConfig } from 'readme-press/config';
+import {
+  defineConfig,
+  loadConfig as loadBook,
+  validateConfig as validateBook,
+  type ReadmePressConfig,
+} from 'readme-press/config';
 
 const config = defineConfig({
   source: 'README.md',
@@ -32,6 +42,34 @@ const config = defineConfig({
 }) satisfies ReadmePressConfig;
 
 const checked = validateConfig(config);
+const root = new URL('file:///guide/');
+const sources = sourcesFromToc(new URL('README.md', root), { configRoot: root, projectRoot: root });
+const { metadata, repository } = config;
+const defaults = { metadata, repository };
+const chapters = defineConfig({ ...defaults, source: sources });
+defineBook(chapters);
+defineBook({ ...defaults, structure: config.structure });
+// @ts-expect-error A string source requires a structure.
+defineConfig({ ...defaults, source: 'README.md' });
+// @ts-expect-error The default README requires a structure.
+defineBook(defaults);
+
+declare const tree: unknown;
+const single: ReadmePressConfig = config;
+selectBook(tree, single.structure);
+selectBook(tree, checked.config.structure);
+selectBook(tree, validateBook(single).config.structure);
+validateConfig(chapters).config.source.map((path) => path.toUpperCase());
+// @ts-expect-error Arrays can omit the structure.
+selectBook(tree, validateConfig(chapters).config.structure);
+for (const load of [loadConfig, loadBook]) {
+  const loaded = await load();
+  const list: LoadedConfig = { ...loaded, source: sources, structure: undefined };
+  // @ts-expect-error A normalized single-file book also requires a structure.
+  const invalid: LoadedConfig = { ...list, source: 'README.md' };
+  if (loaded.structure) selectBook(tree, loaded.structure);
+}
+
 const version: string = normalizeReleaseVersion('v1.0.0');
 const error = new ReadmePressError('Example', { code: 'ERR_EXAMPLE', details: checked });
 

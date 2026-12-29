@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, extname } from 'node:path';
-import { chapterList, indexDocument, markSourceBlocks, removeWebParts, resolveBookLink, transformFiles } from './sources.mjs';
+import { chapterList, indexDocument, markSourceBlocks, resolveBookLink, transformFiles } from './sources.mjs';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
@@ -517,10 +517,24 @@ function renderImages(root, ctx) {
     const marker = node.data?.sourceId ? ` data-rp-block="${node.data.sourceId}"` : '';
     const dims = size ? ` width="${size.width}" height="${size.height}"` : '';
     const alt = escapeHtmlAttribute(node.alt || ctx.labels?.imageAlt || 'Image');
-    parent.children[index] = {
-      type: 'html',
-      value: `<figure class="diagram${tall}${special}"${marker}><img src="${image.normalUrl}"${imageDataAttributes(image)}${dims} alt="${alt}"></figure>`,
-    };
+    const linked = parent.type === 'link' || parent.type === 'linkReference';
+    const inline = linked && parent.children.length > 1;
+    const img = `<img${inline ? marker : ''} src="${image.normalUrl}"${imageDataAttributes(image)}${dims} alt="${alt}">`;
+    const classes = `diagram${tall}${special}`;
+    if (linked) {
+      // A figure inside an anchor can split the anchor during HTML repair.
+      // Keep mixed text and images inline. Wrap a standalone link in a figure.
+      parent.children[index] = { type: 'html', value: img };
+      if (!inline) {
+        const link = { ...parent };
+        parent.type = 'figure';
+        parent.data = { hName: 'figure', hProperties: { className: classes } };
+        if (node.data?.sourceId) parent.data.hProperties['data-rp-block'] = node.data.sourceId;
+        parent.children = [link];
+      }
+    } else {
+      parent.children[index] = { type: 'html', value: `<figure class="${classes}"${marker}>${img}</figure>` };
+    }
   });
 }
 
@@ -620,7 +634,27 @@ const ICONS = {
 
 /* ---------------- hast-level passes ---------------- */
 
-function hastPasses(tree, ctx) {
+// Remark restarts the footnote count for each chapter. Only register the
+// targets it actually printed, including each return link for repeated notes.
+function indexFootnotes(tree, chapterNumber) {
+  const targets = new Map();
+  const label = `rp-footnotes-${chapterNumber}`;
+  visit(tree, 'element', ({ tagName, properties }, _, parent) => {
+    const id = properties?.id;
+    if (tagName === 'h2' && id === 'footnote-label' && parent.properties?.dataFootnotes !== undefined) {
+      properties.id = label;
+      return;
+    }
+    if (tagName === 'a' && properties?.dataFootnoteRef !== undefined) {
+      properties.ariaDescribedBy = [label];
+    } else if (tagName !== 'li' || !id?.startsWith('user-content-fn-')) return;
+    properties.id = `${label}-${targets.size + 1}`;
+    targets.set('#' + id, '#' + properties.id);
+  });
+  return targets;
+}
+
+function hastPasses(tree, ctx, chapterNumber) {
   // 0) answer disclosures are useful on GitHub, but native <details> is
   // collapsed by print engines and can emit a stray "Details" continuation
   // label when its contents cross a page. Turn it into an ordinary printable
@@ -669,10 +703,15 @@ function hastPasses(tree, ctx) {
   // 2) internal links: keep if target exists in the sliced book, else unwrap.
   // Repository-relative document links must become public URLs before the PDF
   // renderer resolves them against its localhost build server.
+  const footnotes = (ctx.documents || ctx.expectedLinks) && indexFootnotes(tree, chapterNumber);
   visit(tree, 'element', (node, index, parent) => {
     if (node.tagName !== 'a' || !parent) return;
     const href = node.properties?.href ?? '';
-    if (ctx.documents) {
+    if (footnotes?.has(href)) {
+      node.properties.href = footnotes.get(href);
+    } else if (ctx.expectedLinks && href.startsWith('//')) {
+      node.properties.href = new URL(href, ctx.repository.url).href;
+    } else if (ctx.documents) {
       const line = node.properties?.dataRpLine ?? node.position?.start?.line;
       node.properties.href = resolveBookLink(href, ctx, line);
     } else if (typeof href === 'string' && ['CONTRIBUTING.md', './CONTRIBUTING.md'].includes(href)) {
@@ -927,6 +966,7 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     documentDirection: config.metadata?.direction ?? 'rtl',
     mermaid: config.mermaid,
     projectRoot: config.contentRoot ?? config.projectRoot,
+    repositoryRoot: config.repositoryRoot,
     rawHtml: config.security?.rawHtml ?? securityDefaults.rawHtml,
     network: normalizeNetworkPolicy(
       config.security?.network ?? securityDefaults.network,
@@ -956,9 +996,8 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     const parser = unified().use(remarkParse).use(remarkGfm);
     const tree = config.math ? content.parseContent(parser, source.text, config) : parser.parse(source.text);
     ctx.sourceFile = source.file;
-    if (multi) removeWebParts(tree, source.file);
-    if (config.examples) content.bindSnippets(tree, config, ctx);
     const doc = multi ? indexDocument(tree, source, new GithubSlugger(), ctx.rawHtml) : source;
+    if (config.examples) content.bindSnippets(tree, config, ctx);
     if (multi) ctx.documents.set(source.path, doc);
     for (const node of tree.children) {
       mdast.children.push(node);
@@ -1022,7 +1061,7 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     selectSource(source);
     const hast = await processor.run(root);
     registerRawHtmlImages(hast, ctx);
-    hastPasses(hast, ctx);
+    hastPasses(hast, ctx, chapter.number);
     // pull the h1 out — the chapter opener renders it
     let title = '';
     let titleSlug = null;

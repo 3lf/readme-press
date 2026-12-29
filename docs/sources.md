@@ -40,14 +40,24 @@ A change in the ordered input list invalidates an earlier build.
 
 - Resolve a path from the file that contains it. Two chapters can each use `images/chart.png`.
 - Use a local fragment such as `#quiz` or a link such as `../second/README.md#quiz`.
+- Keep each footnote definition in the same chapter as its references. Different chapters can reuse a footnote number.
+- To link a figure to a chapter, use `[![Diagram](chart.png)](next.md#details)`.
 - Put an optional alias such as `<a id="old-quiz"></a>` on a separate line before a heading.
   Leave a blank line before the heading. Aliases require a raw HTML policy that permits them.
 - Keep files under `projectRoot`. Source paths default to the config directory for arrays.
   Paths through symbolic links must also stay within the root.
 - Other local files become repository links. The target uses the release version, source commit or configured branch, in that order.
+  In a checkout, paths start at the nearest folder with a `.git` entry.
+  A link to `book.yml` in `examples/starter/` keeps the full path `examples/starter/book.yml`.
+  This rule does not grant access to files outside `projectRoot`.
+  For an archive without Git, set `projectRoot` to the archive root.
+- With a source map, a link such as `//example.org/x` uses the HTTP or HTTPS protocol from `repository.url`.
 - Put navigation that only belongs on GitHub between `<!-- web-only:start -->` and `<!-- web-only:end -->`.
   Use separate top-level comment blocks. The array mode also skips HTML before the first heading of each file.
   Put printable content below the first heading.
+  A hidden heading keeps its place in the GitHub fragment sequence.
+  If you hide the first of two `Intro` headings, use `#intro-1` for the second.
+  A link to the hidden `#intro` stops the build.
 
 ## Inspect an edition
 

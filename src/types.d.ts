@@ -70,9 +70,21 @@ export interface Diagnostic {
   promoteInStrict?: boolean;
 }
 
-export interface ReadmePressConfig {
+interface BookStructure {
+  introHeading: string;
+  githubTocHeading: string;
+  parts: Array<{ title: string; startHeading: string }>;
+}
+
+/** Only a list of source files can omit the structure. */
+type BookSource =
+  | { source?: string; structure: BookStructure }
+  | { source: string[]; structure?: BookStructure };
+
+export type ReadmePressConfig = ConfigOptions & BookSource;
+
+interface ConfigOptions {
   $schema?: string;
-  source?: string | string[];
   sourceMap?: boolean;
   math?: boolean;
   examples?: { root: string; ref?: string };
@@ -113,12 +125,6 @@ export interface ReadmePressConfig {
   };
   labels?: Record<string, string>;
   page?: { widthCm?: number; heightCm?: number; coverDpi?: number };
-  /** Only source arrays can omit the structure. */
-  structure?: {
-    introHeading: string;
-    githubTocHeading: string;
-    parts: Array<{ title: string; startHeading: string }>;
-  };
   toc?: { maxDepth?: number; chapterOnly?: string[] };
   outputs?: { normal?: string; print?: string; high?: string };
   footer?: false | {
@@ -167,11 +173,14 @@ export interface ReadmePressConfig {
   release?: Record<string, unknown>;
 }
 
-export interface LoadedConfig extends Omit<ReadmePressConfig, 'theme' | 'page' | 'footer' | 'cover' | 'mermaid'> {
+export type LoadedConfig = LoadedOptions & BookSource;
+
+interface LoadedOptions extends Omit<ConfigOptions, 'theme' | 'page' | 'footer' | 'cover' | 'mermaid'> {
   configFile: string;
   configRoot: string;
   projectRoot: string;
   contentRoot: string;
+  repositoryRoot: string;
   packageRoot: string;
   sourcePath: string;
   sourcePaths: string[];
@@ -227,7 +236,7 @@ export interface LoadedConfig extends Omit<ReadmePressConfig, 'theme' | 'page' |
 /** The normalized document-model fields accepted by the direct transform API. */
 export interface TransformReadmeConfig {
   repository: ReadmePressConfig['repository'];
-  structure: NonNullable<ReadmePressConfig['structure']>;
+  structure: BookStructure;
   math?: boolean;
   examples?: ReadmePressConfig['examples'];
   configRoot?: string;

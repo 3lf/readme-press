@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,7 @@ function folder(t) {
 
 async function configFor(t) {
   const config = await loadConfig(fixture);
-  config.configRoot = config.contentRoot = folder(t);
+  config.configRoot = config.contentRoot = config.repositoryRoot = realpathSync(folder(t));
   config.sourcePath = join(config.contentRoot, 'guide.md');
   config.security.rawHtml = 'deny';
   return config;
@@ -94,6 +94,22 @@ test('exact examples track the named region at the source commit without executi
   await assert.rejects(render(block(code)), /full commit ID/u);
   config.examples.ref = 'v1.2.3';
   assert.match((await render(block(code))).chapters[1].html, /blob\/v1\.2\.3\/examples/u);
+});
+
+test('exact examples and excerpts compare LF and CRLF independently in both files', async (t) => {
+  const { render, file, code } = await examples(t);
+  for (const fileEnd of ['\n', '\r\n']) {
+    writeFileSync(file, `// region stuff\n${code}\n// endregion\n`.replaceAll('\n', fileEnd));
+    for (const markdownEnd of ['\n', '\r\n']) {
+      for (const mode of ['exact', 'excerpt']) {
+        const sample = mode === 'exact' ? code : code.replace('fn(1);', '...');
+        const markdown = block(sample, `example.js#stuff ${mode}`).replaceAll('\n', markdownEnd);
+        const result = await render(markdown);
+        assert.match(result.chapters[1].html, /example\.js#L2-L4/u);
+        await assert.rejects(render(markdown.replace('fn(2);', 'fn(3);')), { code: 'ERR_EXAMPLE' });
+      }
+    }
+  }
 });
 
 test('excerpts preserve line order and teaching examples require a real destination', async (t) => {

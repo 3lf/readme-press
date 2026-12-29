@@ -49,7 +49,8 @@ Apply the proposal only after review.
 npx readme-press showcase --config showcase.json --write
 ```
 
-The command updates only the section between the comments.
+Save the README as UTF-8. The command rejects invalid UTF-8 before it writes any files.
+It updates only the section between the comments and keeps the optional byte order mark.
 A missing or duplicate marker stops the update. Fenced code samples do not count as markers.
 The tool reserves the IDs `readme-press-pdf-1`, `readme-press-pdf-2` and so on.
 Every asset name includes part of its content hash. The command keeps old files for earlier links.
