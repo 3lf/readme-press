@@ -63,6 +63,8 @@ function treeFiles(root) {
 
 function renderConfig(config, releaseVersion) {
   return {
+    sources: config.sourcePaths,
+    sourceMap: config.sourceMap,
     recompress: config.recompress,
     hooks: config.hooks && Object.fromEntries(Object.entries(config.hooks)
       .map(([key, value]) => [key, typeof value === 'function' ? value.toString() : value])),
@@ -236,7 +238,7 @@ export async function createRenderInputs(config, {
   });
   const mmdcPath = config.mermaid.mmdcPath ?? resolveMermaidCli();
   const files = [
-    config.sourcePath,
+    ...(config.sourcePaths ?? [config.sourcePath]),
     ...(config.hooks ? [config.configFile, ...config.hookInputs] : []),
     config.theme.stylesheet,
     ...(config.cover.enabled ? [config.cover.file] : []),

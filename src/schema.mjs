@@ -111,17 +111,20 @@ const hooksSchema = z.object({
 
 const rawConfigSchema = z.object({
   $schema: z.string().optional(), outputDir: z.string().optional(),
-  source: z.string().optional(),
+  source: z.union([sourceSchema, z.array(sourceSchema).min(1)]).optional(),
+  sourceMap: z.boolean().optional(),
   hooks: hooksSchema.optional(), renderTimeoutMs: z.number().int().positive().max(2_147_483_647).optional(),
   recompress: z.boolean().optional(),
   projectRoot: z.string().optional(), theme: z.union([z.string(), themeSchema]).optional(),
   metadata: metadataSchema, repository: repositorySchema, labels: stringRecordSchema.optional(),
-  page: pageSchema.optional(), structure: structureSchema, toc: tocSchema.optional(),
+  page: pageSchema.optional(), structure: structureSchema.optional(), toc: tocSchema.optional(),
   outputs: outputsSchema.optional(), footer: z.union([z.literal(false), footerSchema]).optional(),
   cover: coverSchema.optional(), images: imagesSchema.optional(), mermaid: mermaidSchema.optional(),
   contentRules: contentRulesSchema.optional(), security: securitySchema.optional(),
   qa: extensionSchema.optional(), release: extensionSchema.optional(),
-}).passthrough();
+}).passthrough().refine((config) => Array.isArray(config.source) || config.structure, {
+  path: ['structure'], message: 'A single Markdown file requires a book structure.',
+});
 
 const CORE_SCHEMAS = new Map([
   ['', rawConfigSchema], ['theme', themeSchema], ['metadata', metadataSchema],

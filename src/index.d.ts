@@ -37,6 +37,16 @@ export declare function loadConfig(configFile?: string, cwd?: string): Promise<L
 export declare function runBuild(options?: BuildOptions): Promise<BuildManifest>;
 /** Verify the manifest, PDF containers, content, rendering, and project-specific gates. */
 export declare function runQa(options?: QaOptions): Promise<{ failures: 0; manifest: BuildManifest }>;
+/** Read local chapter links from a Markdown list in their document order. */
+export declare function sourcesFromToc(path: string | URL, options?: {
+  configRoot?: string | URL;
+  projectRoot?: string | URL;
+}): string[];
+/** Find source blocks and links for a PDF page or project-relative file. */
+export declare function inspectSourceMap(options: {
+  manifestPath: string;
+  quality?: 'normal' | 'print' | 'high';
+} & ({ page: number; source?: never } | { source: string; page?: never })): Promise<import('./types.d.ts').BookSourceMap>;
 /** Validate and normalize a v-prefixed semantic release version. */
 export declare function normalizeReleaseVersion(value: string): string;
 /** Verify release artifacts and atomically write checksums and Markdown-safe notes. */
@@ -59,7 +69,7 @@ export declare class GithubSlugger {
 /** Normalize a legacy anchor for loose matching. */
 export declare function looseAnchor(value: string): string;
 /** Select configured book chapters and parts from a Markdown syntax tree. */
-export declare function selectBook(tree: unknown, structure: ReadmePressConfig['structure']): {
+export declare function selectBook(tree: unknown, structure: NonNullable<ReadmePressConfig['structure']>): {
   parts: Array<Record<string, unknown>>;
   chapters: Array<Record<string, unknown>>;
 };

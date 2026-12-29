@@ -6,6 +6,7 @@ import puppeteer from 'puppeteer';
 import { createSecurityDefaults } from './defaults.mjs';
 import { invokeHook, prepareLayout } from './hooks.mjs';
 import { withRequestPolicy } from './network.mjs';
+import { captureSourceMap } from './source-map.mjs';
 
 const VIEWER_ROOT = resolve(
   dirname(fileURLToPath(import.meta.resolve('@vivliostyle/viewer/package.json'))),
@@ -163,6 +164,7 @@ export async function renderPagedHtml({
   hooks,
   context,
   html,
+  sourceMap = false,
 }) {
   const documentRoot = dirname(htmlPath);
   return runRendererLifecycle({
@@ -219,6 +221,7 @@ export async function renderPagedHtml({
         throw new Error(`Network policy blocked request: ${requests.blocked.join(', ')}`);
       }
 
+      const mapping = sourceMap ? await captureSourceMap(page) : undefined;
       const pdf = await page.pdf({
         margin: { top: 0, right: 0, bottom: 0, left: 0 },
         preferCSSPageSize: true,
@@ -226,7 +229,7 @@ export async function renderPagedHtml({
         tagged: true,
       });
       await writeFile(pdfPath, pdf);
-      return { pageSizeData: sizes, externalRequests: requests.observedExternal };
+      return { pageSizeData: sizes, externalRequests: requests.observedExternal, sourceMap: mapping };
     });
     },
   });

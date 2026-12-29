@@ -20,6 +20,7 @@ test('the documented library API is available at runtime', () => {
     'GithubSlugger',
     'ReadmePressError',
     'defineConfig',
+    'inspectSourceMap',
     'loadConfig',
     'looseAnchor',
     'normalizeReleaseVersion',
@@ -27,6 +28,7 @@ test('the documented library API is available at runtime', () => {
     'runBuild',
     'runQa',
     'selectBook',
+    'sourcesFromToc',
     'transformReadme',
     'validateConfig',
     'verifyRenderedPages',
@@ -145,6 +147,11 @@ test('CLI parsing rejects missing, unknown, and repeated options with usage exit
     ['build', '--unknown'],
     ['build', '--config', 'one.mjs', '--config', 'two.mjs'],
     ['pipeline', '--config', 'book.mjs'],
+    ['inspect', '--page', '1', '--source', 'file.md'],
+    ['inspect', '--page', '1.2'],
+    ['inspect', '--page', '0'],
+    ['inspect', '--source', 'file.md', '--quality', 'all'],
+    ['inspect'],
   ]) {
     assert.throws(
       () => parseCliArgs(args),

@@ -29,6 +29,34 @@ export interface BuildHooks {
   afterBuild?(context: { outputDir: string; manifest: StagedManifest }): MaybePromise<void>;
 }
 
+export interface PageBox {
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface SourceBlock {
+  id: string;
+  section: string;
+  file: string;
+  line: number;
+  endLine: number;
+  kind: string;
+  sha256: string;
+}
+
+export interface BookSourceMap {
+  version: 1;
+  sourceCommit: string | null;
+  releaseVersion: string | null;
+  pdfSha256: string;
+  pageCount: number;
+  blocks: Array<SourceBlock & { pages: number[]; boxes: PageBox[] }>;
+  links: Array<PageBox & { target: string; destinationPage?: number; file?: string; line?: number }>;
+}
+
 export interface NetworkPolicy {
   mode: 'trusted' | 'allowlist' | 'deny';
   allowHosts?: string[];
@@ -44,7 +72,8 @@ export interface Diagnostic {
 
 export interface ReadmePressConfig {
   $schema?: string;
-  source?: string;
+  source?: string | string[];
+  sourceMap?: boolean;
   hooks?: BuildHooks;
   renderTimeoutMs?: number;
   recompress?: boolean;
@@ -82,7 +111,8 @@ export interface ReadmePressConfig {
   };
   labels?: Record<string, string>;
   page?: { widthCm?: number; heightCm?: number; coverDpi?: number };
-  structure: {
+  /** Only source arrays can omit the structure. */
+  structure?: {
     introHeading: string;
     githubTocHeading: string;
     parts: Array<{ title: string; startHeading: string }>;
@@ -142,6 +172,8 @@ export interface LoadedConfig extends Omit<ReadmePressConfig, 'theme' | 'page' |
   contentRoot: string;
   packageRoot: string;
   sourcePath: string;
+  sourcePaths: string[];
+  sourceMap: boolean;
   hookInputs: string[];
   outputDir: string;
   themeRoot: string;
@@ -193,7 +225,7 @@ export interface LoadedConfig extends Omit<ReadmePressConfig, 'theme' | 'page' |
 /** The normalized document-model fields accepted by the direct transform API. */
 export interface TransformReadmeConfig {
   repository: ReadmePressConfig['repository'];
-  structure: ReadmePressConfig['structure'];
+  structure: NonNullable<ReadmePressConfig['structure']>;
   toc?: ReadmePressConfig['toc'];
   images: Required<NonNullable<ReadmePressConfig['images']>>;
   contentRules: Omit<Required<NonNullable<ReadmePressConfig['contentRules']>>, 'tableClassRules'> & {
@@ -215,6 +247,7 @@ export interface BuildOutput {
   sha256: string;
   linearized: boolean;
   externalRequests: string[];
+  sourceMap?: { file: string; sha256: string };
   [key: string]: unknown;
 }
 
@@ -264,6 +297,7 @@ export interface TransformResult {
   diagrams: Map<string, string>;
   images: Map<string, Record<string, unknown>>;
   diagnostics: Diagnostic[];
+  blocks?: SourceBlock[];
 }
 
 export interface ReleaseResult {

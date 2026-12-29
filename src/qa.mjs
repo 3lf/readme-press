@@ -11,6 +11,8 @@ import { preflightQa } from './preflight.mjs';
 import { normalizeReleaseVersion } from './release.mjs';
 import { resolveManifestPdfPath } from './manifest.mjs';
 import { createRenderInputs } from './render-inputs.mjs';
+import { readSources } from './sources.mjs';
+import { verifySourceMap } from './source-map.mjs';
 
 function runTool(command, args, options = {}) {
   try {
@@ -185,7 +187,7 @@ export async function runQa({
     check(/^[0-9a-f]{40}$/i.test(manifest.sourceCommit ?? ''), 'manifest records a full source commit');
   }
 
-  const source = readFileSync(config.sourcePath, 'utf8');
+  const { markdown: source } = readSources(config);
   check(manifest.sourceSha256 === createHash('sha256').update(source).digest('hex'), 'source hash matches manifest');
   if (config.qa.pythonBlocks !== false) {
     const python = parsePythonBlocks(source);
@@ -208,6 +210,10 @@ export async function runQa({
     check(output.bytes === statSync(pdfPath).size, `${requested} byte size matches manifest`);
     check(output.sha256 === createHash('sha256').update(bytes).digest('hex'), `${requested} SHA-256 matches manifest`);
     check(output.linearized === true, `${requested} manifest records linearization`);
+    if (config.sourceMap) {
+      if (!output.sourceMap) throw new Error(`Missing source map for ${requested}. Rebuild the PDFs.`);
+      await verifySourceMap({ config, manifest, quality: requested, output, pdfPath, doc, check });
+    }
     if (config.security.network.mode === 'deny') {
       check(
         Array.isArray(output.externalRequests) && output.externalRequests.length === 0,

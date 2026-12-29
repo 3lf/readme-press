@@ -5,7 +5,8 @@
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { extname } from 'node:path';
+import { dirname, extname } from 'node:path';
+import { chapterList, indexDocument, markSourceBlocks, removeWebParts, resolveBookLink, transformFiles } from './sources.mjs';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
@@ -230,7 +231,7 @@ function boundaryCalloutEmoji(text) {
 /* ---------------- mdast-level helpers ---------------- */
 
 function headingText(node) {
-  return mdastToString(node).trim();
+  return mdastToString(node, { includeHtml: !node.data?.bookSlug }).trim();
 }
 
 function isNoiseHtml(node) {
@@ -389,7 +390,7 @@ function cleanChapterMdast(nodes, ctx) {
   // trailing emoji for the book, and demote h4->strong-para styling via class.
   visit(root, 'heading', (node) => {
     const original = headingText(node);
-    const slug = ctx.slugger.slug(original);
+    const slug = node.data?.bookSlug ?? ctx.slugger.slug(original);
     const clean = original.replace(TRAILING_EMOJI_RE, '').trim();
     node.data = {
       hProperties: { id: slug, 'data-level': node.depth },
@@ -513,11 +514,12 @@ function renderImages(root, ctx) {
       .filter((rule) => node.url.endsWith(rule.endsWith))
       .map((rule) => ` ${rule.className}`)
       .join('');
+    const marker = node.data?.sourceId ? ` data-rp-block="${node.data.sourceId}"` : '';
     const dims = size ? ` width="${size.width}" height="${size.height}"` : '';
     const alt = escapeHtmlAttribute(node.alt || ctx.labels?.imageAlt || 'Image');
     parent.children[index] = {
       type: 'html',
-      value: `<figure class="diagram${tall}${special}"><img src="${image.normalUrl}"${imageDataAttributes(image)}${dims} alt="${alt}"></figure>`,
+      value: `<figure class="diagram${tall}${special}"${marker}><img src="${image.normalUrl}"${imageDataAttributes(image)}${dims} alt="${alt}"></figure>`,
     };
   });
 }
@@ -596,6 +598,12 @@ async function renderCodeBlocks(root, ctx) {
       }
     }
   }
+  for (const { node, index, parent } of jobs) {
+    const block = parent.children[index];
+    if (node.data?.sourceId) {
+      block.value = block.value.replace(/^<([a-z]+)/u, `<$1 data-rp-block="${node.data.sourceId}"`);
+    }
+  }
 }
 
 /* ---------------- callout icons (inline SVG, currentColor) ---------------- */
@@ -663,7 +671,10 @@ function hastPasses(tree, ctx) {
   visit(tree, 'element', (node, index, parent) => {
     if (node.tagName !== 'a' || !parent) return;
     const href = node.properties?.href ?? '';
-    if (typeof href === 'string' && ['CONTRIBUTING.md', './CONTRIBUTING.md'].includes(href)) {
+    if (ctx.documents) {
+      const line = node.properties?.dataRpLine ?? node.position?.start?.line;
+      node.properties.href = resolveBookLink(href, ctx, line);
+    } else if (typeof href === 'string' && ['CONTRIBUTING.md', './CONTRIBUTING.md'].includes(href)) {
       node.properties.href = `${ctx.repository.url}/blob/${ctx.repository.branch}/CONTRIBUTING.md`;
     } else if (typeof href === 'string' && ['LICENSE', './LICENSE'].includes(href)) {
       node.properties.href = `${ctx.repository.url}/blob/${ctx.repository.branch}/LICENSE`;
@@ -683,6 +694,17 @@ function hastPasses(tree, ctx) {
       }
     }
   });
+
+  if (ctx.expectedLinks) {
+    visit(tree, 'element', (node) => {
+      if (node.tagName !== 'a' || !node.properties?.href) return;
+      const line = Number(node.properties.dataRpLine ?? node.position?.start?.line);
+      node.properties.dataRpLink = String(ctx.expectedLinks.length);
+      ctx.expectedLinks.push({
+        target: node.properties.href, file: ctx.sourceFile, ...(line ? { line } : {}),
+      });
+    });
+  }
 
   // 2.5) Prose, headings, and table cells: isolate mixed-script runs. Single
   // tokens also receive a no-break class, so names such as Persian-Phi and
@@ -919,25 +941,66 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     });
   }
 
-  const mdast = unified().use(remarkParse).use(remarkGfm).parse(markdown);
-  const { parts, chapters } = selectBook(mdast, config.structure);
+  const multi = Array.isArray(config.source);
+  const files = transformFiles(markdown, config, ctx.sources);
+  const mdast = { type: 'root', children: [] };
+  const origins = new Map();
+  if (multi) ctx.documents = new Map();
+  if (config.sourceMap) {
+    ctx.blocks = [];
+    ctx.expectedLinks = [];
+  }
+  for (const source of files) {
+    const parser = unified().use(remarkParse).use(remarkGfm);
+    const tree = parser.parse(source.text);
+    ctx.sourceFile = source.file;
+    if (multi) removeWebParts(tree, source.file);
+    const doc = multi ? indexDocument(tree, source, new GithubSlugger(), ctx.rawHtml) : source;
+    if (multi) ctx.documents.set(source.path, doc);
+    for (const node of tree.children) {
+      mdast.children.push(node);
+      if (node.type === 'heading' && node.depth === 1) origins.set(node, doc);
+    }
+  }
+  const { parts, chapters } = multi && !config.structure
+    ? chapterList(mdast, config.metadata.title, headingText)
+    : selectBook(mdast, config.structure);
 
   // pass 1: clean + collect headings (slugs must be computed in document order)
   const cleanedChapters = [];
   for (const chapter of chapters) {
     rejectDeniedRawHtml(chapter.nodes, ctx);
+    const source = origins.get(chapter.nodes[0]);
     const headingStart = ctx.headings.length;
     const root = cleanChapterMdast(chapter.nodes, ctx);
+    if (config.sourceMap) markSourceBlocks(root, source, ctx.blocks);
     const subheadings = ctx.headings
       .slice(headingStart)
       .filter((heading) => heading.depth === 2 || heading.depth === 3);
     applyMarkdownLinkPolicy(root, ctx);
     applyRawHtmlPolicy(root, ctx);
-    cleanedChapters.push({ chapter, root, subheadings });
+    cleanedChapters.push({ chapter, root, subheadings, source });
+  }
+  if (multi) {
+    ctx.printedHeadings = new Set(ctx.headings.map((h) => h.slug));
+    for (const doc of ctx.documents.values()) {
+      doc.firstPrinted = [...doc.anchors.values()].find((slug) => ctx.printedHeadings.has(slug));
+    }
+    if (config.structure) {
+      ctx.tocSlug = mdast.children.find((n) => n.type === 'heading' && n.depth === 1
+        && headingText(n).startsWith(config.structure.githubTocHeading))?.data.bookSlug;
+    }
+  }
+
+  function selectSource(source) {
+    ctx.document = source;
+    ctx.sourceFile = source.file;
+    if (multi) ctx.sourceDir = dirname(source.path);
   }
 
   // pass 2: code fences (async: mermaid render, shiki) + author figures
   for (const ch of cleanedChapters) {
+    selectSource(ch.source);
     renderImages(ch.root, ctx);
     await renderCodeBlocks(ch.root, ctx);
   }
@@ -951,7 +1014,8 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     .use(rehypeStringify, { allowDangerousHtml: true });
 
   const rendered = [];
-  for (const { chapter, root, subheadings } of cleanedChapters) {
+  for (const { chapter, root, subheadings, source } of cleanedChapters) {
+    selectSource(source);
     const hast = await processor.run(root);
     registerRawHtmlImages(hast, ctx);
     hastPasses(hast, ctx);
@@ -980,6 +1044,7 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
       isIntroduction: chapter.isIntroduction,
       title,
       slug: titleSlug,
+      ...(config.sourceMap ? { sourceId: chapter.nodes[0].data.sourceId } : {}),
       subheadings,
       tocHeadings: selectTocHeadings(title, subheadings, config.toc),
       html: htmlByQuality.normal,
@@ -995,5 +1060,6 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     diagrams: ctx.diagrams,
     images: ctx.images,
     diagnostics: ctx.diagnostics,
+    ...(config.sourceMap ? { blocks: ctx.blocks, expectedLinks: ctx.expectedLinks } : {}),
   };
 }

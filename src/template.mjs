@@ -133,7 +133,7 @@ ${rows}
     .join('\n');
 
   const numberedChapterCount = chapters.filter((chapter) => !chapter.isIntroduction).length;
-  return `<nav class="book-toc" role="doc-toc">
+  return `<nav class="book-toc" role="doc-toc"${Array.isArray(config.source) ? ' id="rp-contents"' : ''}>
   <header class="toc-intro">
     <p class="toc-eyebrow">${escapeHtmlText(labels.tocEyebrow)}</p>
     <div class="toc-head">${escapeHtmlText(labels.tocTitle)}</div>
@@ -152,13 +152,14 @@ ${groups}
 }
 
 function chapterSection(ch, part, partCount, config) {
+  const source = ch.sourceId ? ` data-rp-block="${escapeHtmlAttribute(ch.sourceId)}"` : '';
   const chapterHtml = ch.htmlByQuality?.[config.outputVariant ?? 'normal'] ?? ch.html;
   if (ch.isIntroduction) {
     return `<section class="chapter chapter-introduction">
   <header class="chapter-opener">
     <div class="co-shamsa">${SHAMSA}</div>
     <p class="co-eyebrow co-eyebrow-intro">${escapeHtmlText(config.labels.introduction)}</p>
-    <h1 id="${escapeHtmlAttribute(ch.slug ?? '')}">${wrapLatinHtml(ch.title)}</h1>
+    <h1 id="${escapeHtmlAttribute(ch.slug ?? '')}"${source}>${wrapLatinHtml(ch.title)}</h1>
     <div class="co-rule"><span class="seg"></span><span class="dia"></span><span class="seg"></span></div>
   </header>
   <div class="chapter-body">
@@ -181,7 +182,7 @@ ${chapterHtml}
   <header class="chapter-opener">
     <div class="co-shamsa">${SHAMSA}</div>
     <p class="co-eyebrow"><span>${escapeHtmlText(config.labels.part)} ${formatNumber(ch.partNumber, config)}</span><i class="dia"></i><span>${escapeHtmlText(config.labels.chapter)} ${formatNumber(ch.displayNumber, config)}</span></p>
-    <h1 id="${escapeHtmlAttribute(ch.slug ?? '')}">${wrapLatinHtml(ch.title)}</h1>
+    <h1 id="${escapeHtmlAttribute(ch.slug ?? '')}"${source}>${wrapLatinHtml(ch.title)}</h1>
     <div class="co-rule"><span class="seg"></span><span class="dia"></span><span class="seg"></span></div>
   </header>
   <div class="chapter-body">

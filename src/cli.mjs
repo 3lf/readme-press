@@ -14,6 +14,7 @@ export function usage() {
 Usage:
   readme-press build --config readme-press.config.mjs --quality normal|high|print|all [--release-version v1.0.0]
   readme-press qa --config readme-press.config.mjs --quality normal|high|print|all [--release-version v1.0.0] [--render-all]
+  readme-press inspect [--manifest dist/manifest.json] [--quality normal|high|print] (--page N | --source path)
   readme-press pipeline --config readme-press.config.mjs --release-version v1.0.0 [--commit SHA] [--render-all]
   readme-press release validate v1.0.0
   readme-press release prepare --config readme-press.config.mjs --version v1.0.0 [--commit SHA]
@@ -67,6 +68,32 @@ export function parseCliArgs(args) {
   }
 
   const [command, ...rest] = args;
+  if (command === 'inspect') {
+    const { values } = parseOptions(rest, {
+      manifest: { type: 'string' },
+      quality: { type: 'string' },
+      page: { type: 'string' },
+      source: { type: 'string' },
+    });
+    if (values.help) return { command: 'help', debug: Boolean(values.debug) };
+    if ((values.page === undefined) === (values.source === undefined) || values.source === '') {
+      throw usageError('Use either --page or --source.');
+    }
+    if (values.page !== undefined && (!/^[1-9]\d*$/u.test(values.page) || !Number.isSafeInteger(Number(values.page)))) {
+      throw usageError('Use a positive integer for --page.');
+    }
+    if (values.quality !== undefined && !['normal', 'print', 'high'].includes(values.quality)) {
+      throw usageError('Select one quality for inspection.');
+    }
+    return {
+      command,
+      manifestPath: resolve(values.manifest ?? 'dist/manifest.json'),
+      quality: values.quality,
+      page: values.page === undefined ? undefined : Number(values.page),
+      source: values.source,
+      debug: Boolean(values.debug),
+    };
+  }
   if (command === 'build') {
     const { values } = parseOptions(rest, {
       config: { type: 'string' },
@@ -169,6 +196,11 @@ export async function runCli(args = process.argv.slice(2), output = console) {
   if (parsed.command === 'version') {
     const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     output.log(packageJson.version);
+    return;
+  }
+  if (parsed.command === 'inspect') {
+    const { inspectSourceMap } = await import('./source-map.mjs');
+    output.log(JSON.stringify(await inspectSourceMap(parsed), null, 2));
     return;
   }
   if (parsed.command === 'build') {

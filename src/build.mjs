@@ -41,6 +41,8 @@ import { renderPagedHtml } from './render.mjs';
 import { addCoverRenderInputs, createRenderInputs } from './render-inputs.mjs';
 import { assertContainedOutputSink } from './paths.mjs';
 import { normalizeReleaseVersion } from './release.mjs';
+import { writeSourceMap } from './source-map.mjs';
+import { readSources } from './sources.mjs';
 import { buildDocument } from './template.mjs';
 import { transformReadme } from './transform.mjs';
 
@@ -378,12 +380,17 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
   const stagingCleanup = reapAbandonedStagingDirectories(config.outputDir);
   const outputDir = createStagingDirectory(config.outputDir, { reap: false });
   try {
-  const markdown = readFileSync(config.sourcePath, 'utf8');
+  const sources = readSources(config);
+  const { markdown } = sources;
+  const commit = sourceCommit(dirname(config.sourcePath));
   const sourceSha256 = createHash('sha256').update(markdown).digest('hex');
   mkdirSync(resolve(outputDir, 'assets/twemoji'), { recursive: true });
   mkdirSync(resolve(outputDir, 'assets/diagrams'), { recursive: true });
 
   const result = await transformReadme(markdown, config, {
+    sources,
+    sourceCommit: commit,
+    releaseVersion,
     sourceDir: dirname(config.sourcePath),
     projectRoot: config.contentRoot,
   });
@@ -493,6 +500,7 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
       hooks: config.hooks,
       context,
       html,
+      sourceMap: config.sourceMap,
     });
     assertContainedOutputSink(outputDir, outputPath, { label: `outputs.${requested}` });
     mkdirSync(dirname(outputPath), { recursive: true });
@@ -514,6 +522,12 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
       html: variant.html,
       ...finalized,
     };
+    if (config.sourceMap) {
+      outputs[requested].sourceMap = await writeSourceMap({
+        ...context, config, result, renderData, pdfPath: outputPath,
+        coverPages: coverPdfs.has(requested) ? 1 : 0, sourceCommit: commit,
+      });
+    }
     console.log(`Built ${variant.pdf}: ${finalized.pageCount} pages, ${finalized.bytes} bytes.`);
   }
 
@@ -525,7 +539,7 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
     source: config.sourcePath,
     sourceSha256,
     renderInputs,
-    sourceCommit: sourceCommit(dirname(config.sourcePath)),
+    sourceCommit: commit,
     releaseVersion,
     requestedQuality: quality,
     primaryQuality,
