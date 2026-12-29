@@ -26,6 +26,7 @@ test('the documented library API is available at runtime', () => {
     'normalizeReleaseVersion',
     'prepareRelease',
     'runBuild',
+    'runDiff',
     'runQa',
     'selectBook',
     'sourcesFromToc',
@@ -145,6 +146,8 @@ test('CLI parsing rejects missing, unknown, and repeated options with usage exit
   for (const args of [
     ['build', '--config'],
     ['build', '--unknown'],
+    ['diff', '--from', 'old.json', '--to', 'new.json'],
+    ['diff', '--from', 'old.json', '--to', 'new.json', '--out', 'report', '--quality', 'all'],
     ['build', '--config', 'one.mjs', '--config', 'two.mjs'],
     ['pipeline', '--config', 'book.mjs'],
     ['inspect', '--page', '1', '--source', 'file.md'],

@@ -78,3 +78,5 @@ A long link can produce several rectangles. QA checks those rectangles and desti
 The check covers the generated body contents and source links. It does not send requests to external sites.
 If the Markdown points to the wrong exercise, an identical PDF target still passes.
 Keep the map private if the document's link URLs or relative file paths are private.
+
+Use [the comparison report](diff.md) to review changes between two local builds.

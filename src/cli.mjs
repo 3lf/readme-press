@@ -14,6 +14,7 @@ export function usage() {
 Usage:
   readme-press build --config readme-press.config.mjs --quality normal|high|print|all [--release-version v1.0.0]
   readme-press qa --config readme-press.config.mjs --quality normal|high|print|all [--release-version v1.0.0] [--render-all]
+  readme-press diff --from <manifest> --to <manifest> --out <directory> [--quality normal|high|print]
   readme-press inspect [--manifest dist/manifest.json] [--quality normal|high|print] (--page N | --source path)
   readme-press pipeline --config readme-press.config.mjs --release-version v1.0.0 [--commit SHA] [--render-all]
   readme-press release validate v1.0.0
@@ -68,6 +69,24 @@ export function parseCliArgs(args) {
   }
 
   const [command, ...rest] = args;
+  if (command === 'diff') {
+    const { values } = parseOptions(rest, {
+      from: { type: 'string' }, to: { type: 'string' },
+      out: { type: 'string' }, quality: { type: 'string' },
+    });
+    if (values.help) return { command: 'help', debug: Boolean(values.debug) };
+    if (values.quality !== undefined && !['normal', 'print', 'high'].includes(values.quality)) {
+      throw usageError('Select one quality for comparison.');
+    }
+    return {
+      command,
+      from: resolve(requiredOption(values, 'from')),
+      to: resolve(requiredOption(values, 'to')),
+      out: resolve(requiredOption(values, 'out')),
+      quality: values.quality,
+      debug: Boolean(values.debug),
+    };
+  }
   if (command === 'inspect') {
     const { values } = parseOptions(rest, {
       manifest: { type: 'string' },
@@ -196,6 +215,11 @@ export async function runCli(args = process.argv.slice(2), output = console) {
   if (parsed.command === 'version') {
     const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     output.log(packageJson.version);
+    return;
+  }
+  if (parsed.command === 'diff') {
+    const { runDiff } = await import('./diff.mjs');
+    output.log(JSON.stringify(await runDiff(parsed), null, 2));
     return;
   }
   if (parsed.command === 'inspect') {
