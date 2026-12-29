@@ -48,6 +48,39 @@ const preview = await runShowcase({ configFile: 'showcase.json' });
 - Set `math: true` or provide `examples.root` in the config for [equations and code samples](./content.md).
 - Use [hooks](./hooks.md) only in trusted configs. List extra files in `hooks.inputs` to include them in the build fingerprint.
 
+### TypeScript migration for single files
+
+With `const book: ReadmePressConfig = …`, TypeScript now allows an array in `book.source`.
+String methods can cause TS2339 even after validation.
+For a known file, use `satisfies` on the object to keep the string type.
+
+```ts
+import { validateConfig, type ReadmePressConfig } from 'readme-press/config';
+
+const book = {
+  source: 'guide.md',
+  metadata: { title: 'Guide', author: 'Lee', edition: '1' },
+  repository: { url: 'https://github.com/example/guide' },
+  structure: {
+    introHeading: 'Introduction',
+    githubTocHeading: 'Contents',
+    parts: [{ title: 'Basics', startHeading: 'First steps' }],
+  },
+} satisfies ReadmePressConfig;
+
+const isMarkdown = validateConfig(book).config.source.endsWith('.md');
+```
+
+For a general config, check the source type first. An omitted source defaults to `README.md`.
+
+```ts
+function sourceFiles(config: ReadmePressConfig): string[] {
+  const { source } = validateConfig(config).config;
+  if (typeof source === 'string') return [source];
+  return source ?? ['README.md'];
+}
+```
+
 ## Release helpers
 
 - `normalizeReleaseVersion(value)` validates a `vMAJOR.MINOR.PATCH` release identifier.

@@ -86,6 +86,17 @@ for (const validate of [validateConfig, validateBook]) {
 }
 
 const single: ReadmePressConfig = config;
+const knownFile = config satisfies ReadmePressConfig;
+knownFile.source.endsWith('.md');
+// @ts-expect-error A broad annotation permits an array.
+single.source?.endsWith('.md');
+for (const validate of [validateConfig, validateBook]) {
+  validate(knownFile).config.source.endsWith('.md');
+  const value = validate(single).config.source;
+  // @ts-expect-error Validation does not restore the original string type.
+  value?.endsWith('.md');
+  const paths: string[] = typeof value === 'string' ? [value] : value ?? ['README.md'];
+}
 selectBook(tree, single.structure);
 selectBook(tree, checked.config.structure);
 selectBook(tree, validateBook(single).config.structure);

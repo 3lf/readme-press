@@ -650,10 +650,14 @@ function numberFootnoteLabels(root) {
   });
 }
 
-// Remark restarts the footnote count for each chapter. Only register the
-// targets it actually printed, including each return link for repeated notes.
+// Resolve Remark's links while author HTML is still raw text. A manual
+// list can use the same IDs and attributes as the generated footnotes.
 function indexFootnotes(tree, chapterNumber, headings) {
+  const section = tree.children.find((node) => node.tagName === 'section' && node.properties.dataFootnotes !== undefined);
+  const definitions = section?.children.find((node) => node.tagName === 'ol');
+  if (!definitions) return;
   const targets = new Map();
+  const links = [];
   // In single-file books, a heading can already use the proposed ID.
   const unique = (id) => {
     while (headings.has(id)) id += '-note';
@@ -663,20 +667,29 @@ function indexFootnotes(tree, chapterNumber, headings) {
   const label = unique(prefix);
   visit(tree, 'element', ({ tagName, properties }, _, parent) => {
     const id = properties?.id;
-    if (tagName === 'h2' && id === 'footnote-label' && parent.properties?.dataFootnotes !== undefined) {
+    if (parent === section && tagName === 'h2' && id === 'footnote-label') {
       properties.id = label;
       return;
     }
+    if (tagName === 'a' && properties.dataFootnoteBackref !== undefined) {
+      links.push(properties);
+      return;
+    }
     if (tagName === 'a' && properties?.dataFootnoteRef !== undefined) {
+      links.push(properties);
       properties.ariaDescribedBy = [label];
-    } else if (tagName !== 'li' || !id?.startsWith('user-content-fn-')) return;
+    } else if (parent !== definitions || tagName !== 'li') return;
     properties.id = unique(`${prefix}-${targets.size + 1}`);
     targets.set('#' + id, '#' + properties.id);
   });
-  return targets;
+  for (const link of links) {
+    if (!targets.has(link.href)) throw new Error(`No printed target for ${link.href}`);
+    link.href = targets.get(link.href);
+  }
+  return new Set(targets.values());
 }
 
-function hastPasses(tree, ctx, chapterNumber) {
+function hastPasses(tree, ctx, footnotes) {
   // 0) answer disclosures are useful on GitHub, but native <details> is
   // collapsed by print engines and can emit a stray "Details" continuation
   // label when its contents cross a page. Turn it into an ordinary printable
@@ -725,15 +738,13 @@ function hastPasses(tree, ctx, chapterNumber) {
   // 2) internal links: keep if target exists in the sliced book, else unwrap.
   // Repository-relative document links must become public URLs before the PDF
   // renderer resolves them against its localhost build server.
-  const footnotes = ctx.printedHeadings && indexFootnotes(tree, chapterNumber, ctx.printedHeadings);
   visit(tree, 'element', (node, index, parent) => {
     if (node.tagName !== 'a' || !parent) return;
     const href = node.properties?.href ?? '';
     const footnoteLink = node.properties?.dataFootnoteRef !== undefined
       || node.properties?.dataFootnoteBackref !== undefined;
-    if (footnoteLink && footnotes?.has(href)) {
-      node.properties.href = footnotes.get(href);
-    } else if (ctx.expectedLinks && href.startsWith('//')) {
+    if (footnoteLink && footnotes?.has(href)) return;
+    if (ctx.expectedLinks && href.startsWith('//')) {
       node.properties.href = new URL(href, ctx.repository.url).href;
     } else if (ctx.documents) {
       const line = node.properties?.dataRpLine ?? node.position?.start?.line;
@@ -1073,10 +1084,11 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
   }
 
   // pass 3: mdast → hast → html per chapter
-  const processor = unified()
+  const markdownProcessor = unified()
     .use(remarkParse)
     .use(remarkGfm)
-    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(remarkRehype, { allowDangerousHtml: true });
+  const processor = unified()
     .use(rehypeRaw)
     .use(rehypeStringify, { allowDangerousHtml: true });
 
@@ -1084,9 +1096,11 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
   for (const { chapter, root, subheadings, source } of cleanedChapters) {
     selectSource(source);
     if (multi || config.sourceMap) numberFootnoteLabels(root);
-    const hast = await processor.run(root);
+    const elements = await markdownProcessor.run(root);
+    const footnotes = ctx.printedHeadings && indexFootnotes(elements, chapter.number, ctx.printedHeadings);
+    const hast = await processor.run(elements);
     registerRawHtmlImages(hast, ctx);
-    hastPasses(hast, ctx, chapter.number);
+    hastPasses(hast, ctx, footnotes);
     // pull the h1 out — the chapter opener renders it
     let title = '';
     let titleSlug = null;

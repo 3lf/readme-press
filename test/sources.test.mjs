@@ -168,6 +168,28 @@ test('a numbered footnote label cannot overwrite the second reference to a short
   assert.deepEqual(expectedLinks.map((link) => link.target.slice(1)), [notes[0], notes[0], notes[1], ...refs]);
 });
 
+for (const rawHtml of ['trusted', 'safe']) {
+  test(`${rawHtml} HTML lists keep their IDs separate from generated footnotes`, async (t) => {
+    const prefix = rawHtml === 'trusted' ? 'user-content-' : '';
+    const manual = `<ol><li id="${prefix}fn-1">Manual</li></ol>`;
+    const section = rawHtml === 'trusted' ? `<section data-footnotes>${manual}</section>` : manual;
+    const { run, put } = await setup(t, { 'one.md': '# One' }, { security: { rawHtml, diagnostics: 'warn' } });
+    for (const before of [true, false]) {
+      const source = ['A[^x] B[^x] C[^y].', '[^x]: First note.', '[^y]: Second note.'];
+      source.splice(before ? 0 : source.length, 0, section);
+      put('one.md', ['# One', ...source].join('\n\n'));
+      const { chapters: [{ html }], expectedLinks } = await run();
+      assert.match(html, /<li id="user-content-fn-1">/u);
+      const refs = [...html.matchAll(/<a [^>]*id="([^"]+)"[^>]*data-footnote-ref/gu)].map((m) => m[1]);
+      const notes = [...html.matchAll(/<li id="([^"]+)">\s*<p [^>]*><bdi [^>]*>([^<]+)<\/bdi>/gu)];
+      assert.deepEqual(notes.map((match) => match[2]), ['First note.', 'Second note.']);
+      const [first, second] = notes.map((match) => match[1]);
+      assert.equal(new Set([...refs, first, second]).size, 5);
+      assert.deepEqual(expectedLinks.map((link) => link.target.slice(1)), [first, first, second, ...refs]);
+    }
+  });
+}
+
 test('a single-file book keeps the original heading IDs when a footnote requests the same names', async (t) => {
   const { run } = await setup(t, {
     'one.md': [
