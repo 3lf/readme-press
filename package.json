@@ -34,6 +34,7 @@
     "docs/assets/",
     "docs/migration-0.3.md",
     "docs/programmatic-api.md",
+    "docs/hooks.md",
     "examples/starter/",
     "src/",
     "themes/",
@@ -51,11 +52,11 @@
     "test:package": "node test/package-smoke.mjs",
     "test:compatibility": "npm run fixture:prepare && node test/compatibility-0.2.1.mjs",
     "test:action": "action-validator action.yml",
-    "test:syntax": "node --check bin/readme-press.mjs && node --check src/artifacts.mjs && node --check src/bidi.mjs && node --check src/build.mjs && node --check src/cli.mjs && node --check src/config.mjs && node --check src/content-rules.mjs && node --check src/cover.mjs && node --check src/defaults.mjs && node --check src/diagnostics.mjs && node --check src/errors.mjs && node --check src/html.mjs && node --check src/manifest.mjs && node --check src/mermaid.mjs && node --check src/network.mjs && node --check src/paths.mjs && node --check src/preflight.mjs && node --check src/qa.mjs && node --check src/release.mjs && node --check src/render.mjs && node --check src/schema.mjs && node --check src/template.mjs && node --check src/transform.mjs && node --check test/api.test.mjs && node --check test/bidi.test.mjs && node --check test/browser-security.test.mjs && node --check test/compatibility-0.2.1.mjs && node --check test/locale.test.mjs && node --check test/package-smoke.mjs && node --check test/pipeline.test.mjs && node --check test/security.test.mjs && node --check test/verify-manifest-outputs.mjs && node --check src/render-inputs.mjs && node --check test/mermaid-cache.test.mjs && node --check test/render-inputs.integration.mjs",
+    "test:syntax": "node test/check-syntax.mjs",
     "fixture:prepare": "node test/prepare-fixture.mjs",
     "fixture:build": "npm run fixture:prepare && node bin/readme-press.mjs build --config test/fixtures/basic/readme-press.config.mjs --quality all --release-version v0.1.0 && node bin/readme-press.mjs build --config test/fixtures/persian/readme-press.config.mjs --quality all --release-version v0.1.0 && node bin/readme-press.mjs build --config test/fixtures/stress/readme-press.config.mjs --quality all --release-version v0.1.0 && node test/verify-manifest-outputs.mjs",
     "fixture:qa": "node bin/readme-press.mjs qa --config test/fixtures/basic/readme-press.config.mjs --quality all --release-version v0.1.0 --render-all && node bin/readme-press.mjs qa --config test/fixtures/persian/readme-press.config.mjs --quality all --release-version v0.1.0 --render-all && node bin/readme-press.mjs qa --config test/fixtures/stress/readme-press.config.mjs --quality all --release-version v0.1.0 --render-all",
-    "test:integration": "npm run fixture:build && npm run fixture:qa && node --test test/render-inputs.integration.mjs",
+    "test:integration": "npm run fixture:build && npm run fixture:qa && node --test test/*.integration.mjs",
     "pack:check": "npm pack --dry-run",
     "verify:source": "npm run test:syntax && npm run test:action && npm test && npm run test:types",
     "verify:artifacts": "npm run test:compatibility && npm run test:integration && npm run test:package && npm run pack:check && npm audit --audit-level=low",
@@ -66,6 +67,7 @@
     "@mermaid-js/mermaid-cli": "^11.16.0",
     "@twemoji/svg": "^15.0.0",
     "@vivliostyle/viewer": "^2.44.1",
+    "katex": "0.19.1",
     "mdast-util-to-string": "^4.0.0",
     "pdf-lib": "^1.17.1",
     "puppeteer": "^25.3.0",
@@ -75,13 +77,14 @@
     "rehype-sanitize": "^6.0.0",
     "rehype-stringify": "^10.0.1",
     "remark-gfm": "^4.0.1",
+    "remark-math": "6.0.0",
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.2",
-    "sharp": "^0.35.3",
+    "sharp": "^0.35.5",
     "shiki": "^4.3.1",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.1.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   },
   "directories": {
     "test": "test"
@@ -103,5 +106,14 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
+  },
+  "overrides": {
+    "i18next-ko": {
+      "i18next": "^26.3.4"
+    },
+    "chromium-bidi": {
+      "zod": "$zod"
+    },
+    "katex": "$katex"
   }
 }

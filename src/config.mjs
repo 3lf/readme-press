@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSecurityDefaults } from './defaults.mjs';
 import { sanitizeInlineMarkup } from './html.mjs';
 import { normalizeNetworkPolicy } from './network.mjs';
-import { outputComparisonIdentity, resolveContainedOutput } from './paths.mjs';
+import { outputComparisonIdentity, resolveContainedOutput, resolveContainedSource } from './paths.mjs';
 import { validateConfig } from './schema.mjs';
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -136,6 +136,13 @@ export async function loadConfig(configFile = 'readme-press.config.mjs', cwd = p
     throw new Error(`Configured projectRoot must be an existing directory: ${contentRoot}`);
   }
   const canonicalContentRoot = realpathSync(contentRoot);
+  const hookInputs = (raw.hooks?.inputs ?? []).map((reference) => {
+    const { path, exists } = resolveContainedSource({
+      baseDirectory: configRoot, projectRoot: canonicalContentRoot, reference, label: 'Hook input',
+    });
+    if (!exists || !statSync(path).isFile()) throw new Error(`Missing hook input: ${reference}`);
+    return path;
+  });
   const themeName = typeof raw.theme === 'string' ? raw.theme : raw.theme?.name;
   const themeDirectory = typeof raw.theme === 'object' ? raw.theme.directory : null;
   const themeRoot = themeDirectory
@@ -172,6 +179,7 @@ export async function loadConfig(configFile = 'readme-press.config.mjs', cwd = p
     packageRoot: PACKAGE_ROOT,
     validationDiagnostics: validation.diagnostics,
     sourcePath,
+    hookInputs,
     outputDir: resolveConfigFile(configRoot, raw.outputDir, 'dist'),
     themeRoot,
     theme: {

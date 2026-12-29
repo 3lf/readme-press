@@ -49,6 +49,13 @@ the installed dependency tree, and builds and verifies all three editions with
 the installed CLI. It also copies the packaged starter source and config into
 a fresh directory, then builds and QA-checks all three documented filenames.
 
+The test serves the tarball on loopback with the npm registry metadata for
+the included shrinkwrap. It checks the installed integrity and shrinkwrap flag.
+The consumer runs a separate npm audit against the real registry.
+Direct local tarball installs can ignore the shrinkwrap and select other versions.
+For a local development build, use `npm ci` in this repository.
+For a released version, install the package by name from the registry.
+
 Each build manifest records a versioned render-input fingerprint. QA recalculates
 it before inspecting PDFs and reports `stale build: render inputs changed` if
 the source, effective render config, local figures, theme assets, fonts,

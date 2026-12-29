@@ -18,8 +18,12 @@ const metadataSchema = z.object({
   direction: z.string().optional(), license: z.string().optional(), subject: z.string().optional(),
   creator: z.string().optional(), numerals: z.enum(['persian', 'latin']).optional(),
 }).passthrough();
+const qrSchema = z.object({
+  dark: z.string().regex(/^#[0-9a-f]{6}$/iu), light: z.string().regex(/^#[0-9a-f]{6}$/iu),
+}).passthrough();
 const repositorySchema = z.object({
   url: z.string().min(1), display: z.string().optional(), branch: z.string().optional(),
+  qr: qrSchema.optional(),
 }).passthrough();
 const pageSchema = z.object({
   widthCm: z.number().positive().optional(),
@@ -93,9 +97,23 @@ const securitySchema = z.object({
   strictConfig: z.boolean().optional(),
 }).passthrough();
 const extensionSchema = z.object({}).passthrough();
+const sourceSchema = z.string().trim().min(1);
+const callback = z.custom((value) => typeof value === 'function', 'Expected a function').optional();
+const hooksSchema = z.object({
+  inputs: z.array(sourceSchema).optional(),
+  beforeLayout: callback,
+  beforeViewer: callback,
+  afterLayout: callback,
+  bookmarkTitle: callback,
+  beforePdfSave: callback,
+  afterBuild: callback,
+}).passthrough();
 
 const rawConfigSchema = z.object({
-  $schema: z.string().optional(), source: z.string().optional(), outputDir: z.string().optional(),
+  $schema: z.string().optional(), outputDir: z.string().optional(),
+  source: z.string().optional(),
+  hooks: hooksSchema.optional(), renderTimeoutMs: z.number().int().positive().max(2_147_483_647).optional(),
+  recompress: z.boolean().optional(),
   projectRoot: z.string().optional(), theme: z.union([z.string(), themeSchema]).optional(),
   metadata: metadataSchema, repository: repositorySchema, labels: stringRecordSchema.optional(),
   page: pageSchema.optional(), structure: structureSchema, toc: tocSchema.optional(),
@@ -107,7 +125,7 @@ const rawConfigSchema = z.object({
 
 const CORE_SCHEMAS = new Map([
   ['', rawConfigSchema], ['theme', themeSchema], ['metadata', metadataSchema],
-  ['repository', repositorySchema], ['page', pageSchema], ['structure', structureSchema],
+  ['repository', repositorySchema], ['repository.qr', qrSchema], ['page', pageSchema], ['structure', structureSchema],
   ['structure.parts[]', partSchema], ['toc', tocSchema], ['outputs', outputsSchema],
   ['footer', footerSchema], ['cover', coverSchema], ['images', imagesSchema],
   ['images.classRules[]', imageClassRuleSchema], ['mermaid', mermaidSchema],
@@ -115,7 +133,7 @@ const CORE_SCHEMAS = new Map([
   ['contentRules.paragraphClassRules[]', proseRuleSchema],
   ['contentRules.chapterClassRules[]', chapterRuleSchema],
   ['contentRules.tableClassRules[]', tableClassRuleSchema], ['security', securitySchema],
-  ['security.network', networkObjectSchema],
+  ['security.network', networkObjectSchema], ['hooks', hooksSchema],
 ]);
 const CORE_KEYS = new Map(
   [...CORE_SCHEMAS].map(([path, schema]) => [path, new Set(Object.keys(schema.shape))]),

@@ -63,6 +63,9 @@ function treeFiles(root) {
 
 function renderConfig(config, releaseVersion) {
   return {
+    recompress: config.recompress,
+    hooks: config.hooks && Object.fromEntries(Object.entries(config.hooks)
+      .map(([key, value]) => [key, typeof value === 'function' ? value.toString() : value])),
     metadata: config.metadata,
     repository: config.repository,
     labels: config.labels,
@@ -220,7 +223,9 @@ export function addCoverRenderInputs(inputs, dependencies) {
   return { ...extended, sha256: fingerprintDigest(extended) };
 }
 
-export async function createRenderInputs(config, { images = [], emoji = [], cover = [], mermaid = false, releaseVersion = null } = {}) {
+export async function createRenderInputs(config, {
+  images = [], emoji = [], cover = [], mermaid = false, releaseVersion = null,
+} = {}) {
   const imagePaths = [...new Set(images.map((path) => resolve(path)))].sort();
   for (const path of imagePaths) assertContentFile(path, config.contentRoot);
   const twemojiRoot = dirname(require.resolve('@twemoji/svg/package.json'));
@@ -232,6 +237,7 @@ export async function createRenderInputs(config, { images = [], emoji = [], cove
   const mmdcPath = config.mermaid.mmdcPath ?? resolveMermaidCli();
   const files = [
     config.sourcePath,
+    ...(config.hooks ? [config.configFile, ...config.hookInputs] : []),
     config.theme.stylesheet,
     ...(config.cover.enabled ? [config.cover.file] : []),
     ...(mermaid ? [config.mermaid.configPath, config.mermaid.fontPath] : []),
@@ -257,7 +263,9 @@ export async function createRenderInputs(config, { images = [], emoji = [], cove
     configSha256: sha256(JSON.stringify(stable(renderConfig(config, releaseVersion)))),
     renderer,
     files: unique.map((path) => ({ path, sha256: sha256(readFileSync(path)) })),
-    assets: { images: imagePaths, emoji: [...new Set(emoji)].sort(), cover: [...new Set(cover)].sort() },
+    assets: {
+      images: imagePaths, emoji: [...new Set(emoji)].sort(), cover: [...new Set(cover)].sort(),
+    },
     cacheDir: config.mermaid.cacheDir,
   };
   return { ...inputs, sha256: fingerprintDigest(inputs) };
