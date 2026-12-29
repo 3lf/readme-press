@@ -6,7 +6,14 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 
 ## [Unreleased]
 
-Release-specific changes are added here by their release pull request.
+### Added
+
+- Build a book from an ordered list of Markdown files. Optionally read that list from a README with `sourcesFromToc`.
+- Map source blocks to PDF pages. Inspect a page or file with `inspect` and check the printed link targets.
+- Compare two local PDF builds with `diff`. Review source changes, page movement and marked images in Markdown.
+- Use trusted hooks to customize the layout and PDF. Configure the renderer timeout for large books.
+- Enable local KaTeX equations. Check code samples against named regions and link to a specific revision.
+- Preview book covers and links with `showcase`. Use `--write` to update the marked section of a GitHub README.
 
 ## [0.4.0] - 2026-10-01
 
