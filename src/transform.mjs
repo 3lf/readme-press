@@ -603,6 +603,7 @@ async function renderCodeBlocks(root, ctx) {
     if (node.data?.sourceId) {
       block.value = block.value.replace(/^<([a-z]+)/u, `<$1 data-rp-block="${node.data.sourceId}"`);
     }
+    if (node.data?.snippet) block.value = node.data.snippet + block.value;
   }
 }
 
@@ -941,6 +942,7 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     });
   }
 
+  const content = (config.math || config.examples) ? await import('./content.mjs') : null;
   const multi = Array.isArray(config.source);
   const files = transformFiles(markdown, config, ctx.sources);
   const mdast = { type: 'root', children: [] };
@@ -952,9 +954,10 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
   }
   for (const source of files) {
     const parser = unified().use(remarkParse).use(remarkGfm);
-    const tree = parser.parse(source.text);
+    const tree = config.math ? content.parseContent(parser, source.text, config) : parser.parse(source.text);
     ctx.sourceFile = source.file;
     if (multi) removeWebParts(tree, source.file);
+    if (config.examples) content.bindSnippets(tree, config, ctx);
     const doc = multi ? indexDocument(tree, source, new GithubSlugger(), ctx.rawHtml) : source;
     if (multi) ctx.documents.set(source.path, doc);
     for (const node of tree.children) {
@@ -1001,6 +1004,7 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
   // pass 2: code fences (async: mermaid render, shiki) + author figures
   for (const ch of cleanedChapters) {
     selectSource(ch.source);
+    if (config.math) await content.renderMath(ch.root, ch.source.text, ctx);
     renderImages(ch.root, ctx);
     await renderCodeBlocks(ch.root, ctx);
   }
@@ -1060,6 +1064,7 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     diagrams: ctx.diagrams,
     images: ctx.images,
     diagnostics: ctx.diagnostics,
+    ...(content ? { contentInputs: content.contentInputs(config, ctx) } : {}),
     ...(config.sourceMap ? { blocks: ctx.blocks, expectedLinks: ctx.expectedLinks } : {}),
   };
 }

@@ -108,11 +108,14 @@ const hooksSchema = z.object({
   beforePdfSave: callback,
   afterBuild: callback,
 }).passthrough();
+const examplesSchema = z.object({
+  root: sourceSchema, ref: z.string().min(1).optional(),
+}).passthrough();
 
 const rawConfigSchema = z.object({
   $schema: z.string().optional(), outputDir: z.string().optional(),
   source: z.union([sourceSchema, z.array(sourceSchema).min(1)]).optional(),
-  sourceMap: z.boolean().optional(),
+  sourceMap: z.boolean().optional(), math: z.boolean().optional(), examples: examplesSchema.optional(),
   hooks: hooksSchema.optional(), renderTimeoutMs: z.number().int().positive().max(2_147_483_647).optional(),
   recompress: z.boolean().optional(),
   projectRoot: z.string().optional(), theme: z.union([z.string(), themeSchema]).optional(),
@@ -136,7 +139,7 @@ const CORE_SCHEMAS = new Map([
   ['contentRules.paragraphClassRules[]', proseRuleSchema],
   ['contentRules.chapterClassRules[]', chapterRuleSchema],
   ['contentRules.tableClassRules[]', tableClassRuleSchema], ['security', securitySchema],
-  ['security.network', networkObjectSchema], ['hooks', hooksSchema],
+  ['security.network', networkObjectSchema], ['hooks', hooksSchema], ['examples', examplesSchema],
 ]);
 const CORE_KEYS = new Map(
   [...CORE_SCHEMAS].map(([path, schema]) => [path, new Set(Object.keys(schema.shape))]),

@@ -33,6 +33,7 @@ import {
   writeStagedManifest,
 } from './artifacts.mjs';
 import { loadConfig } from './config.mjs';
+import { prepareContentAssets, addContentStyles } from './content.mjs';
 import { renderCover } from './cover.mjs';
 import { assertNoDiagnosticErrors, normalizeDiagnostics } from './diagnostics.mjs';
 import { invokeHook } from './hooks.mjs';
@@ -413,12 +414,14 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
   result.diagnostics = normalizeDiagnostics(result.diagnostics, config.security.diagnostics);
   assertNoDiagnosticErrors(result.diagnostics);
   const renderAssets = {
+    content: result.contentInputs ?? [],
     images: [...result.images.values()].map((image) => image.source),
     emoji: [...result.usedEmoji],
     mermaid: result.diagrams.size > 0,
     releaseVersion,
   };
   let renderInputs = await createRenderInputs(config, renderAssets);
+  if (config.math) await prepareContentAssets({ config, result, outputDir });
   for (const [file, path] of result.diagrams) {
     cpSync(path, resolve(outputDir, 'assets/diagrams', file));
   }
@@ -490,7 +493,8 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
     const bodyPdf = resolve(outputDir, variant.bodyPdf);
     const outputPath = resolve(outputDir, variant.pdf);
     const context = { quality: requested, outputDir, releaseVersion };
-    const html = buildDocument(result, { ...documentConfig, outputVariant: requested });
+    const document = buildDocument(result, { ...documentConfig, outputVariant: requested });
+    const html = addContentStyles(document, config, result);
     writeFileSync(htmlPath, html, 'utf8');
     const renderData = await renderPagedHtml({
       htmlPath,
@@ -500,6 +504,7 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
       hooks: config.hooks,
       context,
       html,
+      math: config.math,
       sourceMap: config.sourceMap,
     });
     assertContainedOutputSink(outputDir, outputPath, { label: `outputs.${requested}` });

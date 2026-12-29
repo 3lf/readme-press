@@ -74,6 +74,8 @@ export interface ReadmePressConfig {
   $schema?: string;
   source?: string | string[];
   sourceMap?: boolean;
+  math?: boolean;
+  examples?: { root: string; ref?: string };
   hooks?: BuildHooks;
   renderTimeoutMs?: number;
   recompress?: boolean;
@@ -226,6 +228,9 @@ export interface LoadedConfig extends Omit<ReadmePressConfig, 'theme' | 'page' |
 export interface TransformReadmeConfig {
   repository: ReadmePressConfig['repository'];
   structure: NonNullable<ReadmePressConfig['structure']>;
+  math?: boolean;
+  examples?: ReadmePressConfig['examples'];
+  configRoot?: string;
   toc?: ReadmePressConfig['toc'];
   images: Required<NonNullable<ReadmePressConfig['images']>>;
   contentRules: Omit<Required<NonNullable<ReadmePressConfig['contentRules']>>, 'tableClassRules'> & {
@@ -298,6 +303,7 @@ export interface TransformResult {
   images: Map<string, Record<string, unknown>>;
   diagnostics: Diagnostic[];
   blocks?: SourceBlock[];
+  contentInputs?: string[];
 }
 
 export interface ReleaseResult {

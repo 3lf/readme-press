@@ -148,6 +148,7 @@ export async function runQa({
       images: manifest.renderInputs?.assets?.images ?? [],
       emoji: manifest.renderInputs?.assets?.emoji ?? [],
       cover: manifest.renderInputs?.assets?.cover ?? [],
+      content: manifest.renderInputs?.assets?.content ?? [],
       mermaid: (manifest.diagrams?.length ?? 0) > 0,
       releaseVersion: manifest.releaseVersion ?? null,
     });
