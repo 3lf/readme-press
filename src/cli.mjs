@@ -15,6 +15,7 @@ Usage:
   readme-press build --config readme-press.config.mjs --quality normal|high|print|all [--release-version v1.0.0]
   readme-press qa --config readme-press.config.mjs --quality normal|high|print|all [--release-version v1.0.0] [--render-all]
   readme-press diff --from <manifest> --to <manifest> --out <directory> [--quality normal|high|print]
+  readme-press showcase --config <showcase.json> [--write]
   readme-press inspect [--manifest dist/manifest.json] [--quality normal|high|print] (--page N | --source path)
   readme-press pipeline --config readme-press.config.mjs --release-version v1.0.0 [--commit SHA] [--render-all]
   readme-press release validate v1.0.0
@@ -85,6 +86,14 @@ export function parseCliArgs(args) {
       out: resolve(requiredOption(values, 'out')),
       quality: values.quality,
       debug: Boolean(values.debug),
+    };
+  }
+  if (command === 'showcase') {
+    const { values } = parseOptions(rest, { config: { type: 'string' }, write: { type: 'boolean' } });
+    if (values.help) return { command: 'help', debug: Boolean(values.debug) };
+    return {
+      command, configFile: resolve(requiredOption(values, 'config')),
+      write: Boolean(values.write), debug: Boolean(values.debug),
     };
   }
   if (command === 'inspect') {
@@ -220,6 +229,11 @@ export async function runCli(args = process.argv.slice(2), output = console) {
   if (parsed.command === 'diff') {
     const { runDiff } = await import('./diff.mjs');
     output.log(JSON.stringify(await runDiff(parsed), null, 2));
+    return;
+  }
+  if (parsed.command === 'showcase') {
+    const { runShowcase } = await import('./showcase.mjs');
+    output.log(JSON.stringify(await runShowcase(parsed), null, 2));
     return;
   }
   if (parsed.command === 'inspect') {
