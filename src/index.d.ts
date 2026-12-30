@@ -54,6 +54,11 @@ export declare function runDiff(options: {
   out: string;
   quality?: 'normal' | 'print' | 'high';
 }): Promise<{ report: string; summary: string; pages: Record<string, number[]> }>;
+/** Prepare a GitHub README section. Only write files when write is true. */
+export declare function runShowcase(options: {
+  configFile: string;
+  write?: boolean;
+}): Promise<{ markdown: string; readme: string; assets: string[]; changed: boolean; written: boolean }>;
 /** Validate and normalize a v-prefixed semantic release version. */
 export declare function normalizeReleaseVersion(value: string): string;
 /** Verify release artifacts and atomically write checksums and Markdown-safe notes. */

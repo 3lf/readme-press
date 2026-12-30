@@ -28,6 +28,7 @@ test('the documented library API is available at runtime', () => {
     'runBuild',
     'runDiff',
     'runQa',
+    'runShowcase',
     'selectBook',
     'sourcesFromToc',
     'transformReadme',
@@ -148,6 +149,8 @@ test('CLI parsing rejects missing, unknown, and repeated options with usage exit
     ['build', '--unknown'],
     ['diff', '--from', 'old.json', '--to', 'new.json'],
     ['diff', '--from', 'old.json', '--to', 'new.json', '--out', 'report', '--quality', 'all'],
+    ['showcase', '--write'],
+    ['showcase', '--config', 'one.json', '--write', '--write'],
     ['build', '--config', 'one.mjs', '--config', 'two.mjs'],
     ['pipeline', '--config', 'book.mjs'],
     ['inspect', '--page', '1', '--source', 'file.md'],
@@ -192,4 +195,14 @@ test('CLI output is concise by default and includes a stack only in debug mode',
   assert.equal(debug.status, 2);
   assert.match(debug.stderr, /ReadmePressError/u);
   assert.match(debug.stderr, /\n\s+at /u);
+});
+
+test('showcase requires an explicit write flag and diff resolves the manifest paths', () => {
+  const args = ['showcase', '--config', 'cards.json'];
+  assert.equal(parseCliArgs(args).write, false);
+  assert.equal(parseCliArgs([...args, '--write']).write, true);
+  assert.deepEqual(parseCliArgs(['diff', '--from', 'old', '--to', 'new', '--out', 'report']), {
+    command: 'diff', from: resolve('old'), to: resolve('new'), out: resolve('report'),
+    quality: undefined, debug: false,
+  });
 });

@@ -19,6 +19,35 @@ import { defineConfig } from 'readme-press/config';
 
 `runQa({ configFile, quality, releaseVersion, renderAll })` verifies the current manifest and artifacts and resolves to `{ failures: 0, manifest }`. It rejects when any QA gate fails.
 
+## Unreleased source features
+
+The published package and Action at `v0.4.0` do not include this section's features.
+The package root exports the functions below. See [the source guide](./sources.md) for the map format.
+
+```js
+import { inspectSourceMap, runDiff, runShowcase, sourcesFromToc } from 'readme-press';
+
+const chapters = sourcesFromToc(new URL('./README.md', import.meta.url));
+const page = await inspectSourceMap({ manifestPath: 'dist/manifest.json', page: 3 });
+const review = await runDiff({
+  from: 'old/manifest.json',
+  to: 'dist/manifest.json',
+  out: 'review',
+  quality: 'high',
+});
+const preview = await runShowcase({ configFile: 'showcase.json' });
+```
+
+- Use `chapters` as the config's `source` array. Each file starts with a level-one heading.
+  Arrays enable source maps by default. Set `sourceMap: true` for a single file.
+- Set `source` instead of `page` in `inspectSourceMap` to see the pages for one project-relative file.
+  The result includes the matching blocks and link rectangles.
+- [Compare the same quality](./diff.md) in two build directories. The result includes `report`, `summary` and `pages`.
+  Use a new or empty directory for `out`.
+- [Preview README changes](./showcase.md) with a local JSON file. Set `write: true` only to apply the changes.
+- Set `math: true` or provide `examples.root` in the config for [equations and code samples](./content.md).
+- Use [hooks](./hooks.md) only in trusted configs. List extra files in `hooks.inputs` to include them in the build fingerprint.
+
 ## Release helpers
 
 - `normalizeReleaseVersion(value)` validates a `vMAJOR.MINOR.PATCH` release identifier.

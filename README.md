@@ -4,7 +4,7 @@
 
 <h1 align="center">README Press</h1>
 
-<p align="center"><strong>Turn one book-shaped Markdown source into repeatable, checked PDF editions.</strong></p>
+<p align="center"><strong>Write your book in Markdown. Read it on GitHub or as a PDF.</strong></p>
 
 <p align="center"><strong>English</strong> · <a href="./README.fa.md">فارسی</a></p>
 
@@ -15,11 +15,25 @@
   <img alt="Node.js 22 or 24" src="https://img.shields.io/badge/node-22%20%7C%2024-17365D">
 </p>
 
-README Press is for technical authors who keep a long, structured guide in one README or Markdown file. It builds normal, print, and high-quality PDFs with a cover, generated contents, bookmarks, internal links, local fonts, and repeatable QA. Your Markdown remains the source of truth.
+README Press builds normal, print and high-quality PDFs from the Markdown you keep in your repository.
+Each edition includes a cover, contents, bookmarks and internal links. Run the checks before you share it.
 
-## Is your README book-shaped?
+## Does your book have separate chapters?
 
-Check this before installing:
+**The features in this section are in the unreleased source.** The published package and Action at `v0.4.0` use the single-file format below.
+
+- [Build one book from several files](./docs/sources.md). Set the order or take it from a Markdown list in your README.
+- [Find the source of a PDF page](./docs/sources.md#inspect-an-edition). Check where each printed link takes the reader.
+- [Compare two editions](./docs/diff.md). See the pages side by side and identify changes in the text or layout.
+- [Set equations and check code examples](./docs/content.md). Link each example to the corresponding lines in the source repository.
+- [Customize the layout](./docs/hooks.md) and [add book covers and buttons to a README](./docs/showcase.md).
+
+To try these features, run `npm ci` in this checkout.
+Use `node bin/readme-press.mjs` in place of `npx readme-press` in the guides.
+
+## Start with a single file
+
+Check the structure of your Markdown before you install the published version.
 
 - It has a level-one introduction heading, then a level-one hand-written GitHub contents heading, then level-one chapter headings.
 - You can name the introduction, contents, and first chapter of each part in a small config file. These names must match the source headings exactly.
@@ -43,7 +57,7 @@ This is one rendered page from the starter PDF. The [latest release](https://git
 
 ## Get your first PDF
 
-> The starter files are included from `readme-press@0.4.0`. Check the [npm package](https://www.npmjs.com/package/readme-press) for publication status. While preparing this version, use `npm pack` and install the resulting tarball for a local trial.
+> The [npm package](https://www.npmjs.com/package/readme-press) includes the starter files from version `0.4.0`.
 
 Use an empty directory for this trial so the starter cannot replace an existing README. You need Node.js 22 or 24, Python 3, `qpdf`, and Poppler. On macOS, install the external tools with `brew install python poppler qpdf`; on Ubuntu, use `sudo apt-get install -y python3 poppler-utils qpdf`. npm installs the browser renderer and Mermaid with README Press.
 
@@ -80,7 +94,7 @@ File size depends on the source images and page backgrounds; the text-only start
 
 Commit `README.md` and `readme-press.config.mjs` to your own repository, then add [this workflow](./examples/starter/book.yml) as `.github/workflows/book.yml`. If you used the local starter commands above, also commit `package.json` and `package-lock.json`, or deliberately ignore them. Release preparation checks for uncommitted files; `node_modules/` and `dist/` may stay untracked.
 
-> The workflow below pins `v0.4.0`, including the English locale fixes. Run it after that tag appears in [GitHub Releases](https://github.com/3lf/readme-press/releases). Update the pin in your repository when you intentionally upgrade.
+> The workflow uses the [published Action](https://github.com/3lf/readme-press/releases/tag/v0.4.0) at `v0.4.0`. Change the tag only when you upgrade.
 
 ```yaml
 name: Build book
@@ -133,7 +147,7 @@ In your repository, open **Actions > Build book > Run workflow**. When the job f
 
 ## Scope and further use
 
-The bundled `lapis-rtl` theme handles English LTR, Persian RTL, and mixed-script books. You can supply local CSS, cover, fonts, Mermaid settings, and project-specific QA through the config. Local image files must stay inside the configured `projectRoot` (the source directory by default), including after symlinks are resolved. The [programmatic API](./docs/programmatic-api.md), [0.3 migration guide](./docs/migration-0.3.md), [testing strategy](./docs/testing.md), [security policy](./SECURITY.md), and [contribution guide](./CONTRIBUTING.md) cover advanced use.
+The bundled `lapis-rtl` theme handles English LTR, Persian RTL, and mixed-script books. You can supply local CSS, cover, fonts, Mermaid settings, and project-specific QA through the config. Local image files must stay inside the configured `projectRoot` (the source directory for one file or the config directory for an array by default), including after symlinks are resolved. The [programmatic API](./docs/programmatic-api.md), [0.3 migration guide](./docs/migration-0.3.md), [testing strategy](./docs/testing.md), [security policy](./SECURITY.md), and [contribution guide](./CONTRIBUTING.md) cover advanced use.
 
 The cover is rasterized: its visible title is in PDF metadata and body pages, but ordinary cover-page text extraction does not recover that title. README Press does not claim PDF/UA or screen-reader conformance. It does not convert arbitrary short project READMEs, publish releases for consumers, or guarantee print-vendor acceptance.
 

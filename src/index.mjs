@@ -3,6 +3,7 @@ export { defineConfig, loadConfig, validateConfig } from './config.mjs';
 export { ReadmePressError } from './errors.mjs';
 export { runDiff } from './diff.mjs';
 export { runQa } from './qa.mjs';
+export { runShowcase } from './showcase.mjs';
 export { sourcesFromToc } from './sources.mjs';
 export { inspectSourceMap } from './source-map.mjs';
 export { normalizeReleaseVersion, prepareRelease, verifyRenderedPages } from './release.mjs';
