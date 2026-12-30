@@ -1,6 +1,33 @@
 export type OutputQuality = 'normal' | 'print' | 'high' | 'all';
 export type RawHtmlMode = 'trusted' | 'safe' | 'deny';
 export type DiagnosticsMode = 'warn' | 'strict';
+type Edition = Exclude<OutputQuality, 'all'>;
+type MaybePromise<T> = T | Promise<T>;
+
+export interface HookContext {
+  readonly quality: Edition;
+  /** The temporary output folder for this build. */
+  readonly outputDir: string;
+  readonly releaseVersion: string | null;
+}
+
+/** Only the methods that hooks need. This type does not require the Node.js type package. */
+export interface HookPage {
+  evaluate<Args extends unknown[], Result>(fn: (...args: Args) => Result, ...args: Args): Promise<Awaited<Result>>;
+  evaluateOnNewDocument<Args extends unknown[]>(fn: (...args: Args) => unknown, ...args: Args): Promise<unknown>;
+  content(): Promise<string>;
+}
+
+export interface BuildHooks {
+  /** Declare additional files that your callbacks read. */
+  inputs?: string[];
+  beforeLayout?(context: HookContext & { html: string; page: HookPage }): MaybePromise<string | void>;
+  beforeViewer?(context: HookContext & { page: HookPage }): MaybePromise<void>;
+  afterLayout?(context: HookContext & { page: HookPage }): MaybePromise<void>;
+  bookmarkTitle?(context: HookContext & { title: string; slug: string }): MaybePromise<string>;
+  beforePdfSave?(context: HookContext & { document: import('pdf-lib').PDFDocument }): MaybePromise<void>;
+  afterBuild?(context: { outputDir: string; manifest: StagedManifest }): MaybePromise<void>;
+}
 
 export interface NetworkPolicy {
   mode: 'trusted' | 'allowlist' | 'deny';
@@ -18,6 +45,9 @@ export interface Diagnostic {
 export interface ReadmePressConfig {
   $schema?: string;
   source?: string;
+  hooks?: BuildHooks;
+  renderTimeoutMs?: number;
+  recompress?: boolean;
   outputDir?: string;
   projectRoot?: string;
   theme?: string | {
@@ -48,6 +78,7 @@ export interface ReadmePressConfig {
     url: string;
     display?: string;
     branch?: string;
+    qr?: { dark: string; light: string };
   };
   labels?: Record<string, string>;
   page?: { widthCm?: number; heightCm?: number; coverDpi?: number };
@@ -111,6 +142,7 @@ export interface LoadedConfig extends Omit<ReadmePressConfig, 'theme' | 'page' |
   contentRoot: string;
   packageRoot: string;
   sourcePath: string;
+  hookInputs: string[];
   outputDir: string;
   themeRoot: string;
   theme: {
@@ -186,7 +218,7 @@ export interface BuildOutput {
   [key: string]: unknown;
 }
 
-export interface BuildManifest {
+export interface StagedManifest {
   engine: { name: string; version: string };
   source: string;
   sourceSha256: string;
@@ -197,7 +229,6 @@ export interface BuildManifest {
   outputs: Partial<Record<Exclude<OutputQuality, 'all'>, BuildOutput>>;
   pageCount: number;
   diagnostics: Diagnostic[];
-  generatedFiles: string[];
   publication?: {
     cleanup?: {
       reaped?: number;
@@ -209,6 +240,10 @@ export interface BuildManifest {
     };
   };
   [key: string]: unknown;
+}
+
+export interface BuildManifest extends StagedManifest {
+  generatedFiles: string[];
 }
 
 export interface BuildOptions {

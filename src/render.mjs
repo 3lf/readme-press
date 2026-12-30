@@ -4,6 +4,7 @@ import { basename, dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer';
 import { createSecurityDefaults } from './defaults.mjs';
+import { invokeHook, prepareLayout } from './hooks.mjs';
 import { withRequestPolicy } from './network.mjs';
 
 const VIEWER_ROOT = resolve(
@@ -159,6 +160,9 @@ export async function renderPagedHtml({
   pdfPath,
   network = createSecurityDefaults().network,
   timeout = 300_000,
+  hooks,
+  context,
+  html,
 }) {
   const documentRoot = dirname(htmlPath);
   return runRendererLifecycle({
@@ -169,12 +173,17 @@ export async function renderPagedHtml({
     listen,
     launch: () => puppeteer.launch({
       headless: true,
+      protocolTimeout: timeout,
       args: process.env.CI ? ['--no-sandbox'] : [],
     }),
     render: async ({ browser, port }) => {
+    const base = `http://127.0.0.1:${port}`;
+    const sourceUrl = `${base}/document/${encodeURIComponent(basename(htmlPath))}`;
+    if (hooks?.beforeLayout) {
+      await prepareLayout({ browser, base, sourceUrl, htmlPath, html, timeout, hooks, context });
+    }
     const page = await browser.newPage();
     page.setDefaultTimeout(timeout);
-    const base = `http://127.0.0.1:${port}`;
     return withRequestPolicy(page, network, { allowedOrigins: [base] }, async (requests) => {
       const pageErrors = [];
       page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -184,7 +193,7 @@ export async function renderPagedHtml({
         }
       });
 
-      const sourceUrl = `${base}/document/${encodeURIComponent(basename(htmlPath))}`;
+      await invokeHook(hooks, 'beforeViewer', { ...context, page });
       const viewerUrl = `${base}/viewer/index.html#src=${sourceUrl}&bookMode=true&renderAllPages=true`;
       const response = await page.goto(viewerUrl, { waitUntil: 'domcontentloaded', timeout });
       if (!response?.ok()) {
@@ -197,6 +206,10 @@ export async function renderPagedHtml({
         { polling: 500, timeout },
       );
 
+      if (hooks?.afterLayout) {
+        await invokeHook(hooks, 'afterLayout', { ...context, page });
+        await page.evaluate(async () => { await document.fonts.ready; });
+      }
       const sizes = await pageSizeData(page);
       if (!sizes.length) throw new Error('Vivliostyle completed without producing any pages.');
       if (pageErrors.length) {

@@ -706,15 +706,17 @@ function hastPasses(tree, ctx) {
   visit(tree, 'element', (node, index, parent) => {
     if (node.tagName !== 'table' || !parent) return;
     if (parent.tagName === 'div' && parent.properties?.className?.includes('table-wrap')) return;
-    const rowCount = (node.children ?? []).reduce(
-      (sum, c) => sum + ((c.tagName === 'tbody' || c.tagName === 'thead') ? (c.children?.length ?? 0) : 0),
-      0,
-    );
+    // Some parsers keep whitespace nodes between rows and cells.
+    const rowCount = (node.children ?? [])
+      .filter((section) => section.tagName === 'thead' || section.tagName === 'tbody')
+      .reduce((sum, section) => sum + section.children.filter((row) => row.tagName === 'tr').length, 0);
     const headerRow = node.children
       ?.find((child) => child.type === 'element' && child.tagName === 'thead')
       ?.children
       ?.find((child) => child.type === 'element' && child.tagName === 'tr');
-    const headerText = (headerRow?.children ?? []).map(hastText).join(' | ');
+    const headerText = (headerRow?.children ?? [])
+      .filter((cell) => cell.tagName === 'th' || cell.tagName === 'td')
+      .map(hastText).join(' | ');
     const configuredClasses = (ctx.contentRules.tableClassRules ?? [])
       .filter((rule) => headerText.includes(String(rule.headerContains ?? '')))
       .flatMap((rule) => String(rule.className ?? '').split(/\s+/u).filter(Boolean));

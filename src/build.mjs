@@ -35,6 +35,7 @@ import {
 import { loadConfig } from './config.mjs';
 import { renderCover } from './cover.mjs';
 import { assertNoDiagnosticErrors, normalizeDiagnostics } from './diagnostics.mjs';
+import { invokeHook } from './hooks.mjs';
 import { preflightBuild } from './preflight.mjs';
 import { renderPagedHtml } from './render.mjs';
 import { addCoverRenderInputs, createRenderInputs } from './render-inputs.mjs';
@@ -129,7 +130,7 @@ function outlineTree(result, config) {
   return nodes;
 }
 
-function addOutlines(doc, result, config) {
+async function addOutlines(doc, result, config, context) {
   const dests = doc.catalog.lookup(PDFName.of('Dests'), PDFDict);
   if (!dests) return { items: 0 };
   const outlines = PDFDict.withContext(doc.context);
@@ -167,7 +168,21 @@ function addOutlines(doc, result, config) {
     };
   };
 
-  const built = buildLevel(outlineTree(result, config), outlinesRef);
+  const tree = outlineTree(result, config);
+  if (config.hooks?.bookmarkTitle) {
+    const walk = async (nodes) => {
+      for (const node of nodes) {
+        const title = await invokeHook(config.hooks, 'bookmarkTitle', {
+          ...context, title: node.title, slug: node.slug,
+        });
+        if (typeof title !== 'string' || !title.trim()) throw new Error('The bookmarkTitle hook must return a title.');
+        node.title = title;
+        await walk(node.children);
+      }
+    };
+    await walk(tree);
+  }
+  const built = buildLevel(tree, outlinesRef);
   if (!built.count) return { items: 0 };
   outlines.set(PDFName.of('First'), built.first);
   outlines.set(PDFName.of('Last'), built.last);
@@ -210,14 +225,14 @@ async function writeOptimizedFigure(source, target, quality) {
     .toFile(target);
 }
 
-async function writeRepositoryQr(outputDir, repositoryUrl) {
+async function writeRepositoryQr(outputDir, repositoryUrl, color = { dark: '#123F73', light: '#FFFDF7' }) {
   const asset = 'assets/repository-qr.svg';
   const svg = await QRCode.toString(repositoryUrl, {
     type: 'svg',
     errorCorrectionLevel: 'Q',
     margin: 2,
     width: 512,
-    color: { dark: '#123F73', light: '#FFFDF7' },
+    color,
   });
   writeFileSync(resolve(outputDir, asset), svg, 'utf8');
   return { asset, url: repositoryUrl, errorCorrectionLevel: 'Q' };
@@ -258,11 +273,12 @@ async function finalizePdf(
   config,
   result,
   renderData,
+  context,
   coverExternalRequests = [],
 ) {
   const bodyDoc = await PDFDocument.load(readFileSync(bodyPdf));
   applyPageBoxes(bodyDoc, renderData.pageSizeData);
-  const outlines = addOutlines(bodyDoc, result, config);
+  const outlines = await addOutlines(bodyDoc, result, config, context);
   if (coverPdf) {
     const coverDoc = await PDFDocument.load(readFileSync(coverPdf));
     const [coverPage] = await bodyDoc.copyPages(coverDoc, [0]);
@@ -281,10 +297,14 @@ async function finalizePdf(
 
   const repositoryFooter = stampFooters(bodyDoc, config.footer, Boolean(coverPdf));
   const normalizedDestinations = normalizeDestinationNames(bodyDoc);
+  const pageCount = bodyDoc.getPageCount();
+  await invokeHook(config.hooks, 'beforePdfSave', { ...context, document: bodyDoc });
+  if (bodyDoc.getPageCount() !== pageCount) throw new Error('The beforePdfSave hook changed the page count.');
   writeFileSync(outputPath, await bodyDoc.save());
 
   const linearizedPdf = outputPath.replace(/\.pdf$/i, '.linearized.pdf');
-  execFileSync('qpdf', ['--linearize', outputPath, linearizedPdf], { stdio: ['ignore', 'inherit', 'inherit'] });
+  const compression = config.recompress ? ['--recompress-flate', '--compression-level=9'] : [];
+  execFileSync('qpdf', [...compression, '--linearize', outputPath, linearizedPdf], { stdio: ['ignore', 'inherit', 'inherit'] });
   renameSync(linearizedPdf, outputPath);
 
   const bytes = readFileSync(outputPath);
@@ -414,7 +434,7 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
     }
   }
 
-  const repositoryQr = await writeRepositoryQr(outputDir, config.repository.url);
+  const repositoryQr = await writeRepositoryQr(outputDir, config.repository.url, config.repository.qr);
   const coverPdfs = new Map();
   const coverRequests = new Map();
   const coverDiagnostics = [];
@@ -462,12 +482,17 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
     const htmlPath = resolve(outputDir, variant.html);
     const bodyPdf = resolve(outputDir, variant.bodyPdf);
     const outputPath = resolve(outputDir, variant.pdf);
+    const context = { quality: requested, outputDir, releaseVersion };
     const html = buildDocument(result, { ...documentConfig, outputVariant: requested });
     writeFileSync(htmlPath, html, 'utf8');
     const renderData = await renderPagedHtml({
       htmlPath,
       pdfPath: bodyPdf,
       network: config.security.network,
+      timeout: config.renderTimeoutMs,
+      hooks: config.hooks,
+      context,
+      html,
     });
     assertContainedOutputSink(outputDir, outputPath, { label: `outputs.${requested}` });
     mkdirSync(dirname(outputPath), { recursive: true });
@@ -479,6 +504,7 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
       documentConfig,
       result,
       renderData,
+      context,
       coverRequests.get(requested) ?? [],
     );
     outputs[requested] = {
@@ -492,9 +518,6 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
   }
 
   const packageJson = JSON.parse(readFileSync(resolve(config.packageRoot, 'package.json'), 'utf8'));
-  if ((await createRenderInputs(config, renderAssets)).sha256 !== renderInputs.sha256) {
-    throw new Error('Render inputs changed during build. Retry from a stable source tree.');
-  }
   const primaryQuality = qualities.includes('normal') ? 'normal' : qualities[0];
   const manifest = {
     engine: { name: packageJson.name, version: packageJson.version },
@@ -530,6 +553,18 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
       },
     },
   };
+  if (config.hooks?.afterBuild) {
+    await invokeHook(config.hooks, 'afterBuild', { manifest: structuredClone(manifest), outputDir });
+    for (const output of Object.values(outputs)) {
+      const pdf = readFileSync(resolve(outputDir, output.pdf));
+      if (createHash('sha256').update(pdf).digest('hex') !== output.sha256) {
+        throw new Error(`The afterBuild hook changed ${output.pdf}.`);
+      }
+    }
+  }
+  if ((await createRenderInputs(config, renderAssets)).sha256 !== renderInputs.sha256) {
+    throw new Error('Render inputs changed during build. Retry from a stable source tree.');
+  }
   writeStagedManifest(outputDir, manifest);
   const publication = publishStagedBuild({
     stagingDirectory: outputDir,

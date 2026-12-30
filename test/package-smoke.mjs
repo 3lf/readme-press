@@ -1,4 +1,6 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import {
   existsSync,
   mkdirSync,
@@ -33,6 +35,47 @@ function run(command, args, cwd = consumer, options = {}) {
 
 function requireFile(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+// npm gets _hasShrinkwrap from registry metadata. A file: install can omit it.
+async function installPackage(packed) {
+  const bytes = readFileSync(join(packageDirectory, packed.filename));
+  const path = `/${packed.name}/-/${packed.filename}`;
+  const registry = createServer((request, response) => {
+    if (request.url === path) {
+      response.writeHead(200, { 'content-type': 'application/octet-stream' }).end(bytes);
+    } else if (request.url === `/${packed.name}`) {
+      const version = {
+        ...packageJson,
+        _hasShrinkwrap: packed.files.some((entry) => entry.path === 'npm-shrinkwrap.json'),
+        dist: { integrity: packed.integrity, tarball: origin + path },
+      };
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        name: packed.name, 'dist-tags': { latest: packed.version }, versions: { [packed.version]: version },
+      }));
+    } else {
+      response.writeHead(307, { location: 'https://registry.npmjs.org' + request.url }).end();
+    }
+  });
+  registry.listen(0, '127.0.0.1');
+  await once(registry, 'listening');
+  const origin = `http://127.0.0.1:${registry.address().port}`;
+  try {
+    const child = spawn(npm, [
+      'install', '--dry-run=false', '--package-lock=true', '--registry', origin, `${packed.name}@${packed.version}`,
+    ], {
+      cwd: consumer, stdio: 'inherit', env: { ...process.env, PUPPETEER_CACHE_DIR: puppeteerCache },
+    });
+    const [status] = await once(child, 'close');
+    requireFile(status === 0, 'npm could not install the packed package.');
+  } finally {
+    registry.closeAllConnections();
+    registry.close();
+  }
+  const lock = JSON.parse(readFileSync(join(consumer, 'package-lock.json'), 'utf8'));
+  const installed = lock.packages[`node_modules/${packed.name}`];
+  requireFile(installed.integrity === packed.integrity && installed.hasShrinkwrap,
+    'The consumer must use the exact tarball and its shrinkwrap.');
 }
 
 function requirePackedBuild(outputDir) {
@@ -90,8 +133,7 @@ try {
     private: true,
     type: 'module',
   }, null, 2)}\n`);
-  const tarball = join(packageDirectory, packed.filename);
-  run(npm, ['install', '--dry-run=false', '--package-lock=true', tarball]);
+  await installPackage(packed);
   run(npm, ['audit', '--dry-run=false', '--package-lock=true', '--audit-level=low']);
 
   const cli = join(consumer, 'node_modules/readme-press/bin/readme-press.mjs');
