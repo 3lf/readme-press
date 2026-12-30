@@ -4,6 +4,8 @@ import { basename, dirname, isAbsolute, relative, sep } from 'node:path';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
+import remarkRehype from 'remark-rehype';
+import rehypeRaw from 'rehype-raw';
 import { toString as text } from 'mdast-util-to-string';
 import { SKIP, visit } from 'unist-util-visit';
 import { resolveContainedSource } from './paths.mjs';
@@ -94,6 +96,15 @@ export function sourcesFromToc(path, { configRoot, projectRoot } = {}) {
   return [...files];
 }
 
+export const webParser = unified().use(remarkParse).use(remarkGfm)
+  .use(remarkRehype, { allowDangerousHtml: true }).use(rehypeRaw);
+
+export function webHeading(node, slugger) {
+  if (!/^h[1-6]$/u.test(node.tagName) || !node.position) return;
+  const title = text(node, { includeImageAlt: false }).trim();
+  return { title, slug: webSlug(slugger, title), line: node.position.start.line, depth: Number(node.tagName[1]) };
+}
+
 // GitHub keeps joiners and enclosed letters that the PDF heading removes.
 export function webSlug(slugger, title) {
   const base = title.toLowerCase().replace(/[^\p{L}\p{N}\p{M}\u200c\u200d\u{1f130}-\u{1f189} _-]/gu, '');
@@ -109,11 +120,17 @@ function manualNames(node, source, rawHtml) {
 }
 
 // Use the full file for GitHub fragments. The PDF omits headings and can use different IDs.
-export function webHeadings(tree, source, slugger, rawHtml) {
+export function webHeadings(tree, source, slugger, rawHtml, hidden) {
+  const fragments = new Map();
+  visit(webParser.runSync(tree), 'element', (node) => {
+    const heading = webHeading(node, slugger);
+    if (heading) fragments.set(node.position.start.offset, heading.slug);
+  });
   const anchors = new Map();
   const aliases = [];
   visit(tree, (node, _, parent) => {
     if (parent === tree) {
+      if (hidden?.has(node)) return SKIP;
       const names = manualNames(node, source, rawHtml);
       if (names) {
         aliases.push(...names);
@@ -122,8 +139,8 @@ export function webHeadings(tree, source, slugger, rawHtml) {
       if (node.type !== 'heading' && node.type !== 'html') aliases.length = 0;
     }
     if (node.type === 'heading') {
-      const title = text(node, { includeHtml: false, includeImageAlt: false }).trim();
-      anchors.set(node, [...aliases, webSlug(slugger, title)]);
+      const name = fragments.get(node.position.start.offset);
+      anchors.set(node, name === undefined ? [...aliases] : [...aliases, name]);
       aliases.length = 0;
     }
   });
@@ -131,7 +148,7 @@ export function webHeadings(tree, source, slugger, rawHtml) {
 }
 
 /** Assign file-local GitHub names before the printed book omits its web contents. */
-export function indexDocument(tree, source, slugger, rawHtml) {
+export function indexDocument(tree, source, slugger, rawHtml, hidden) {
   const fileId = digest(source.file).slice(0, 12);
   const anchors = new Map();
   const aliases = [];
@@ -141,7 +158,6 @@ export function indexDocument(tree, source, slugger, rawHtml) {
   for (const node of tree.children) {
     if (node.type === 'heading') names.set(node, slugger.slug(text(node, { includeHtml: false }).trim()));
   }
-  const hidden = webOnlyNodes(tree, source.file);
   tree.children = tree.children.filter((node) => !hidden.has(node));
   expandReferences(tree);
   for (const node of tree.children) {
@@ -153,7 +169,7 @@ export function indexDocument(tree, source, slugger, rawHtml) {
     if (node.type === 'heading') {
       const name = names.get(node);
       node.data = { ...node.data, bookSlug: `s-${fileId}-${name}` };
-      for (const key of [...aliases, name]) {
+      for (const key of source.webHeadings.get(node)) {
         if (anchors.has(key)) throw new Error(`${source.file}:${node.position.start.line}: Duplicate anchor #${key}`);
         anchors.set(key, node.data.bookSlug);
       }

@@ -225,6 +225,34 @@ test('web fragments include the skipped contents and retain joiners independentl
   }
 });
 
+test('the web index reserves HTML headings and a printed alias survives hidden navigation', async (t) => {
+  const { run, put, book } = await setup(t, { 'part.md': [
+    '# One', '', '<!-- web-only:start -->', '', '<h2>Contents</h2>', '', '<!-- web-only:end -->', '',
+    '## Contents', '', '[Read](#contents-1)',
+  ].join('\n') });
+  const { blocks, expectedLinks } = await run();
+  const contents = blocks.find((block) => block.line === 9);
+  assert.deepEqual(contents.anchors, ['contents-1']);
+  assert.equal(expectedLinks[0].target, '#' + contents.section);
+  book.sourceMap = false;
+  assert.ok((await run()).chapters[0].html.includes(`href="#${contents.section}"`));
+  book.sourceMap = true;
+  put('part.md', [
+    '# One', '', '<a id="stable"></a>', '', '<!-- web-only:start -->', '',
+    '[Navigation](#one)', '', '<!-- web-only:end -->', '', '## Intro', '', '[Read](#stable)',
+  ].join('\n'));
+  const result = await run();
+  const intro = result.blocks.find((block) => block.line === 11);
+  assert.deepEqual(intro.anchors, ['stable', 'intro']);
+  assert.equal(result.expectedLinks[0].target, '#' + intro.section);
+  put('part.md', [
+    '# One', '', '<!-- web-only:start -->', '', '<a id="hidden"></a>', '',
+    '<!-- web-only:end -->', '', '## Intro',
+  ].join('\n'));
+  const visible = (await run()).blocks.find((block) => block.line === 9);
+  assert.deepEqual(visible.anchors, ['intro']);
+});
+
 test('only mapped links inherit the repository protocol for sources in both modes', async (t) => {
   const text = '# Hello\n\n# Index\n\n# One\n\n[More](//example.org/x)';
   const structure = { introHeading: 'Hello', githubTocHeading: 'Index', parts: [{ title: 'Book', startHeading: 'One' }] };

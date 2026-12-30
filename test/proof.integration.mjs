@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -91,6 +92,42 @@ test('proof tracks mixed lines, code spacing, list text and prose with equations
   assert.equal(issues(26, 'NOT_PRINTED').length, 1);
   assert.equal(issues(30, 'LAYOUT_TEXT').length, 1);
   assert.equal(result.errors, 3, JSON.stringify(result.findings));
+});
+
+test('proof checks both sides of a code block in a tight list and requires a current map for text', async (t) => {
+  const root = folder(t);
+  writeFileSync(join(root, 'source.md'), '# Guide\n\n- Before\n  ~~~text\n  Sample\n  ~~~\n  After\n');
+  const book = {
+    source: ['source.md'], proof: true,
+    metadata: { title: 'Guide', author: 'Lee', edition: '1', language: 'en' },
+    repository: { url: 'https://example.org/project' },
+  };
+  async function build(name, hook = '') {
+    const configFile = join(root, name + '.mjs');
+    writeFileSync(configFile, `export default { ...${JSON.stringify({ ...book, outputDir: name })}, ${hook} };`);
+    await runBuild({ configFile, quality: 'normal' });
+    return join(root, name, 'manifest.json');
+  }
+  const manifestPath = await build('original');
+  const result = await runProof({ manifestPath, checks: 'text' });
+  assert.ok(result.ok, JSON.stringify(result.findings));
+  assert.equal(result.textRegions, 4);
+  const edited = await build('edited', "hooks: { beforeLayout: ({ html }) => html.replace('After', '') }");
+  const changed = await runProof({ manifestPath: edited, checks: 'text' });
+  assert.ok(changed.findings.some((f) => f.code === 'LAYOUT_TEXT' && f.line === 3 && f.actual.layout === 'Before'));
+
+  const manifest = JSON.parse(readFileSync(manifestPath));
+  const info = manifest.outputs.normal.sourceMap;
+  const file = join(root, 'original', info.file);
+  const map = JSON.parse(readFileSync(file));
+  assert.deepEqual(map.proof.formulas, []);
+  delete map.proof.formulas;
+  writeFileSync(file, JSON.stringify(map));
+  info.sha256 = createHash('sha256').update(readFileSync(file)).digest('hex');
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  await assert.rejects(runProof({ manifestPath }), /build the book again/u);
+  await assert.rejects(runProof({ manifestPath, checks: 'text' }), /build the book again/u);
+  assert.equal((await runProof({ manifestPath, checks: 'layout' })).errors, 0);
 });
 
 test('proof catches clipped code and compares a bounded style repair without a smaller font', async (t) => {

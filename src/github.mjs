@@ -95,13 +95,16 @@ function splitPlan(doc, config, references, replacements) {
     if (node.type !== 'heading' || node.depth > config.splitDepth || node === firstHeading || hidden.has(node)) continue;
     let first = i;
     while (first > 0) {
-      const previous = children[first - 1];
-      if (hidden.has(previous)) break;
+      // A printed alias can precede the navigation for the next chapter.
+      let index = first - 1;
+      while (index >= 0 && hidden.has(children[index])) index--;
+      if (index < 0) break;
+      const previous = children[index];
       const raw = doc.raw.slice(previous.position.start.offset, previous.position.end.offset);
       const alias = /^(?:<a\s+(?:name|id)=["'][^"']+["']\s*>\s*<\/a>\s*)+$/iu.test(raw);
       const banner = /^<p align="center"[^>]*>(?:<sub>|<a [^>]*><img )/iu.test(raw);
       if (!alias && !banner && !/^<br\s*\/?>$/iu.test(raw)) break;
-      first--;
+      first = index;
     }
     const line = lineOf(children[first]);
     if (ranges.some(([a, b]) => a < line && line <= b)) continue;

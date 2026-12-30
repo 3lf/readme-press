@@ -16,6 +16,27 @@ export async function captureSourceMap(page, proof = false) {
     const fragments = [];
     const selector = '#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]';
     const pt = (px) => Math.round(px * 750) / 1000;
+    function proofRanges(el) {
+      if (!measure) return [];
+      if (!el.matches('li')) return [null];
+      // Never extend a text crop across a nested list or a separate source block.
+      const ranges = [];
+      let range;
+      for (const node of el.childNodes) {
+        if (node.matches?.('ol, ul, [data-rp-block]')) {
+          range = null;
+        } else if (node.textContent.trim()) {
+          if (!range) {
+            range = document.createRange();
+            range.setStartBefore(node);
+            ranges.push(range);
+          }
+          range.setEndAfter(node);
+        }
+      }
+      // A null range measures the block itself, including a loose list container.
+      return ranges.length ? ranges : [null];
+    }
     for (const [i, sheet] of document.querySelectorAll(selector).entries()) {
       const origin = sheet.getBoundingClientRect();
       const box = (rect) => ({
@@ -26,24 +47,16 @@ export async function captureSourceMap(page, proof = false) {
         if (el.dataset.rpBlock) {
           const id = el.dataset.rpBlock;
           boxes.push({ id, ...box(el.getBoundingClientRect()) });
-          if (measure) {
+          for (const itemRange of proofRanges(el)) {
             // Select the code itself. The panel can have a separate language label.
             const item = el.matches('li');
             const content = item ? el
               : el.querySelector('pre') ?? (el.matches('figure') ? el.querySelector('img') : null) ?? el;
             let rect = content.getBoundingClientRect();
             let text;
-            if (item) {
-              // Exclude list markers, child lists and blocks with their own source IDs.
-              const nodes = [...el.childNodes].filter((n) =>
-                !n.matches?.('ol, ul, [data-rp-block]') && n.textContent.trim());
-              if (nodes.length) {
-                const range = document.createRange();
-                range.setStartBefore(nodes[0]);
-                range.setEndAfter(nodes.at(-1));
-                rect = range.getBoundingClientRect();
-                text = range.toString();
-              }
+            if (itemRange) {
+              rect = itemRange.getBoundingClientRect();
+              text = itemRange.toString();
             } else if (content.matches('pre')) {
               const range = document.createRange();
               range.selectNodeContents(content.querySelector('code') ?? content);

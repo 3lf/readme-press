@@ -7,6 +7,8 @@ Use a proof to check each text region on its own page. The proof can also find l
 
 Set `proof: true` in the book config. This option enables the source map.
 Omit `sourceMap` or set it to `true`. Other builds do not store proof text.
+If an older proof map has no `formulas` list, rebuild the book before a text check.
+Layout checks still accept those maps.
 
 Keep the proof maps, JSON, image crops and Markdown reports private. They can include book text and source paths.
 Use Poppler from your system for text checks and crops.
@@ -41,8 +43,9 @@ console.log(result.ok, result.findings);
   Prose permits line wraps and direction controls. The check retains joiners, Persian digits and punctuation.
   The `CODE_SPACING` warning identifies spacing changes in the layout or in the copied code.
   Check `actual.layout` for a layout change. A missing text layer causes an error.
-  A block with an inline formula gets a layout text check and a `MANUAL_TEXT` warning.
-  Check the formula and the surrounding text in the PDF. The tool skips extraction for that block.
+  An inline formula in a paragraph or direct list text triggers a `MANUAL_TEXT` warning.
+  The tool checks the layout text but skips extraction for that block.
+  Check formulas and nearby text in the PDF. Check table cells manually. The text check skips them without a warning.
   Text inside images, formulas and diagrams needs visual inspection.
 - Use `--pdfium` for an independent second extraction. Install `pypdfium2` in the active Python 3 environment first.
   Only this option needs Python. The check reports a warning if only one extractor matches.

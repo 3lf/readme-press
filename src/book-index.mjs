@@ -2,15 +2,10 @@ import { isUtf8 } from 'node:buffer';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { toString as text } from 'mdast-util-to-string';
-import rehypeRaw from 'rehype-raw';
-import remarkGfm from 'remark-gfm';
-import remarkParse from 'remark-parse';
-import remarkRehype from 'remark-rehype';
-import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 import { z } from 'zod';
 import { resolveContainedSource } from './paths.mjs';
-import { webSlug } from './sources.mjs';
+import { webHeading, webParser } from './sources.mjs';
 import { GithubSlugger } from './transform.mjs';
 
 export const label = z.string().trim().min(1).regex(/^[^\p{Cc}]+$/u);
@@ -18,9 +13,6 @@ export const bookSettings = {
   projectRoot: label.default('.'),
   files: z.array(label).min(1).default(['README.md']),
 };
-
-const parser = unified().use(remarkParse).use(remarkGfm)
-  .use(remarkRehype, { allowDangerousHtml: true }).use(rehypeRaw);
 
 export const portable = (value) => value.split(sep).join('/');
 export const encode = (s) => encodeURIComponent(s).replaceAll('(', '%28').replaceAll(')', '%29');
@@ -56,8 +48,8 @@ export function readBook(configFile, schema, edits = new Map()) {
     if (!isUtf8(buffer)) throw new Error(`Save ${file} as UTF-8.`);
     const raw = buffer.toString('utf8');
     const lines = raw.split(/\r\n?|\n/u);
-    const tree = parser.parse(raw);
-    const html = parser.runSync(tree);
+    const tree = webParser.parse(raw);
+    const html = webParser.runSync(tree);
     const anchors = new Map();
     const links = [], images = [], headings = [], duplicates = [];
     const slugger = new GithubSlugger();
@@ -72,9 +64,8 @@ export function readBook(configFile, schema, edits = new Map()) {
         if (anchors.has(name)) duplicates.push({ name, line });
         else anchors.set(name, entry);
       };
-      if (/^h[1-6]$/u.test(tag) && node.position) {
-        const title = text(node, { includeImageAlt: false }).trim();
-        const heading = { title, slug: webSlug(slugger, title), line, depth: Number(tag[1]) };
+      const heading = webHeading(node, slugger);
+      if (heading) {
         headings.push(heading);
         register(heading.slug, heading);
         if (id && id !== heading.slug) register(id, heading);

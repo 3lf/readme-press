@@ -146,6 +146,17 @@ test('both split files load as chapters and keep all web navigation out of print
   assert.doesNotMatch(chapters.map((c) => c.html).join(''), /Previous|Continue|Old bookmarks/u);
 });
 
+test('a split keeps a manual alias with its heading across a web-only block', async (t) => {
+  const p = project(t, { 'book.md': [
+    '# One', '', '[Next](#stable)', '', '<a id="stable"></a>', '',
+    '<!-- web-only:start -->', '', '[Web](#one)', '', '<!-- web-only:end -->', '', '# Two',
+  ].join('\n') });
+  const report = await runGithub({ ...p.config(), split: 'book.md', out: p.path('out') });
+  assert.equal(report.plans[0].line, 5);
+  assert.match(p.read('out/book.md'), /\[Next\]\(book-2.md#stable\)/u);
+  assert.match(p.read('out/book-2.md'), /<a id="stable"><\/a>/u);
+});
+
 test('unsafe splits never write files', async (t) => {
   const p = project(t, { 'README.md': '# One' });
   const config = { ...p.config(), split: 'README.md', out: p.path('out') };

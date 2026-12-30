@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, extname } from 'node:path';
-import { chapterList, indexDocument, markSourceBlocks, resolveBookLink, transformFiles, webHeadings } from './sources.mjs';
+import { chapterList, indexDocument, markSourceBlocks, resolveBookLink, transformFiles, webHeadings, webOnlyNodes } from './sources.mjs';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
@@ -1049,10 +1049,11 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     const parser = unified().use(remarkParse).use(remarkGfm);
     const tree = config.math ? content.parseContent(parser, source.text, config) : parser.parse(source.text);
     ctx.sourceFile = source.file;
-    const indexed = config.sourceMap
-      ? { ...source, webHeadings: webHeadings(tree, source, new GithubSlugger(), ctx.rawHtml) }
+    const hidden = multi ? webOnlyNodes(tree, source.file) : null;
+    const indexed = multi || config.sourceMap
+      ? { ...source, webHeadings: webHeadings(tree, source, new GithubSlugger(), ctx.rawHtml, hidden) }
       : source;
-    const doc = multi ? indexDocument(tree, indexed, new GithubSlugger(), ctx.rawHtml) : indexed;
+    const doc = multi ? indexDocument(tree, indexed, new GithubSlugger(), ctx.rawHtml, hidden) : indexed;
     if (config.examples) content.bindSnippets(tree, config, ctx);
     if (multi) ctx.documents.set(source.path, doc);
     for (const node of tree.children) {

@@ -13,7 +13,7 @@ const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const escape = (s) => s.replace(/[\x00-\x1f|<>]/gu, '_').replace(/([\[\]\\])/gu, '\\$1');
 const exists = (path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 
-async function input(file, quality) {
+async function input(file, quality, checks = 'layout') {
   const path = resolve(file);
   const dir = dirname(path);
   const manifest = JSON.parse(readFileSync(path, 'utf8'));
@@ -21,7 +21,9 @@ async function input(file, quality) {
   if (!['normal', 'high', 'print'].includes(selected)) throw new Error('Invalid proof quality.');
   const output = manifest.outputs?.[selected];
   const map = readMap(dir, output);
-  if (map.proof?.version !== 1) throw new Error('Set proof to true and build the book again.');
+  if (map.proof?.version !== 1 || (checks !== 'layout' && !Array.isArray(map.proof.formulas))) {
+    throw new Error('Set proof to true and build the book again.');
+  }
   if (map.sourceCommit !== (manifest.sourceCommit ?? null) || map.releaseVersion !== (manifest.releaseVersion ?? null)) {
     throw new Error('The revision in the source map differs from the manifest.');
   }
@@ -143,7 +145,7 @@ export async function runProof({ manifestPath, quality, out, checks = 'all', pdf
   if (pdfium && checks === 'layout') throw new Error('Select text or all for PDFium checks.');
   const target = out && resolve(out);
   if (target && exists(target)) throw new Error('Select a new report directory.');
-  const book = await input(manifestPath, quality);
+  const book = await input(manifestPath, quality, checks);
   const result = proofChecks(book, checks, pdfium);
   let temp;
   try {
