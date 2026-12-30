@@ -10,6 +10,8 @@ import type {
 } from './types.d.ts';
 
 export type * from './types.d.ts';
+export * from './navigation.js';
+export * from './proof.js';
 export * from './authoring.js';
 export { defineConfig, loadConfig, validateConfig } from './config.js';
 

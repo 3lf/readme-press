@@ -28,6 +28,8 @@ test('the documented library API is available at runtime', () => {
     'runBuild',
     'runDiff',
     'runGithub',
+    'runLocate',
+    'runProof',
     'runQa',
     'runShowcase',
     'runStudy',
