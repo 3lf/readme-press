@@ -38,7 +38,8 @@ blockquote,.callout,.answer-details { margin: 1em 0; border-inline-start: .2em s
 .title p { margin: .8em 0; }
 .title .byline { font-size: 1.2em; font-weight: bold; }
 .cover { margin: 0; text-align: center; }
-.cover img { max-height: 98vh; object-fit: contain; }
+/* A reader can measure the cover before it sets the frame height. */
+.cover img { max-height: 42rem; object-fit: contain; }
 nav ol { list-style: none; padding: 0; }
 nav ol ol { padding-inline-start: 1.2em; margin-block-end: .8em; }
 nav li { padding: .35em 0; }
