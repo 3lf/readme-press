@@ -17,6 +17,7 @@ Usage:
   readme-press diff --from <manifest> --to <manifest> --out <directory> [--quality normal|high|print]
   readme-press github --config <github.json> [--split path.md --out new-folder]
   readme-press study --config <study.json> [--markdown]
+  readme-press epub --config <book.mjs> --out <book.epub> [--cover <image>] [--fonts] [--math mathml|image] [--manifest <manifest> [--quality normal|print|high]] [--commit SHA] [--release-version v1.0.0]
   readme-press proof --manifest <manifest> [--quality normal|high|print] [--checks all|text|layout] [--pdfium] [--out new-folder [--crops] [--compare <manifest>]]
   readme-press showcase --config <showcase.json> [--write]
   readme-press inspect [--manifest dist/manifest.json] [--quality normal|high|print] (--page N | --source path)
@@ -96,6 +97,25 @@ export function parseCliArgs(args) {
       source: values.source, line: values.line && Number(values.line), anchor: values.anchor,
       sourceCommit: values.commit, edition: values.edition, releaseVersion: values['release-version'],
       debug: Boolean(values.debug),
+    };
+  }
+  if (command === 'epub') {
+    const { values } = parseOptions(rest, {
+      config: { type: 'string' }, out: { type: 'string' }, cover: { type: 'string' }, fonts: { type: 'boolean' },
+      manifest: { type: 'string' }, quality: { type: 'string' }, math: { type: 'string' },
+      'release-version': { type: 'string' }, commit: { type: 'string' },
+    });
+    if (values.help) return { command: 'help', debug: Boolean(values.debug) };
+    if (values.quality !== undefined && (!values.manifest || !['normal', 'print', 'high'].includes(values.quality))) {
+      throw usageError('Select a manifest and a single PDF quality for EPUB page references.');
+    }
+    if (!['mathml', 'image'].includes(values.math ?? 'mathml')) throw usageError('Select mathml or image.');
+    for (const key of Object.keys(values)) if (values[key] === '') throw usageError(`Missing value for --${key}.`);
+    return {
+      command, configFile: values.config, out: resolve(requiredOption(values, 'out')), cover: values.cover, fonts: Boolean(values.fonts),
+      manifestPath: values.manifest && resolve(values.manifest), quality: values.quality,
+      math: values.math ?? 'mathml', releaseVersion: values['release-version'],
+      sourceCommit: values.commit, debug: Boolean(values.debug),
     };
   }
   if (command === 'proof') {
@@ -278,6 +298,11 @@ export async function runCli(args = process.argv.slice(2), output = console) {
   if (parsed.command === 'locate') {
     const { runLocate } = await import('./navigation.mjs');
     output.log(JSON.stringify(await runLocate(parsed), null, 2));
+    return;
+  }
+  if (parsed.command === 'epub') {
+    const { runEpub } = await import('./epub.mjs');
+    output.log(JSON.stringify(await runEpub(parsed), null, 2));
     return;
   }
   if (parsed.command === 'proof') {

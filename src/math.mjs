@@ -58,7 +58,7 @@ export async function renderMath(root, markdown, ctx) {
     let formula;
     try {
       formula = katex.renderToString(tex, {
-        displayMode, output: 'html', throwOnError: true, maxExpand: 1000, maxSize: 20,
+        displayMode, output: ctx.epub?.math ?? 'html', throwOnError: true, maxExpand: 1000, maxSize: 20,
         strict: 'ignore',
         trust({ command }) { throw new Error(`The command ${command} is not allowed.`); },
       });
@@ -66,6 +66,15 @@ export async function renderMath(root, markdown, ctx) {
       throw new ReadmePressError(`${where}: ${cause.message}`, {
         code: 'ERR_MATH', details: { file, line }, cause,
       });
+    }
+    if (ctx.epub) {
+      // Keep trusted KaTeX output out of raw author HTML and the bidi pass.
+      const key = ctx.epub.equations.push({ formula, tex, displayMode }) - 1;
+      parent.children[index] = {
+        type: 'html', position: node.position,
+        value: `<bdi dir="ltr" data-rp-formula="${key}"></bdi>`,
+      };
+      return;
     }
     // The bidi pass skips bdi descendants. Keep the equation in logical order.
     const block = node.data?.sourceId ? ` data-rp-block="${escapeHtmlAttribute(node.data.sourceId)}"` : '';
