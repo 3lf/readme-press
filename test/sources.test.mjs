@@ -207,6 +207,52 @@ test('a single-file book keeps the original heading IDs when a footnote requests
   for (const link of expectedLinks) assert.ok(ids.includes(link.target.slice(1)));
 });
 
+test('web fragments include the skipped contents and retain joiners independently of the PDF IDs', async (t) => {
+  const markdown = [
+    '# Hello', '', 'Intro.', '', '# Contents', '', '# One', '', '## Contents', '',
+    '<a id="old"></a>', '', '## Icons 🅰️‍🅱️',
+  ].join('\n');
+  const structure = { introHeading: 'Hello', githubTocHeading: 'Contents', parts: [{ title: 'Book', startHeading: 'One' }] };
+  for (const source of ['a.md', ['a.md']]) {
+    const { run } = await setup(t, { 'a.md': markdown }, { source, structure, sourceMap: true });
+    const { blocks } = await run();
+    const headings = blocks.filter((item) => item.kind === 'heading');
+    const visible = headings.find((item) => item.line === 9);
+    assert.deepEqual(visible.anchors, ['contents-1']);
+    assert.deepEqual(headings.find((item) => item.line === 13).anchors, ['old', 'icons-🅰️‍🅱️']);
+    assert.ok(!headings.some((item) => item.anchors.includes('contents')));
+    if (typeof source === 'string') assert.equal(visible.section, 'contents');
+  }
+});
+
+test('the web index reserves HTML headings and a printed alias survives hidden navigation', async (t) => {
+  const { run, put, book } = await setup(t, { 'part.md': [
+    '# One', '', '<!-- web-only:start -->', '', '<h2>Contents</h2>', '', '<!-- web-only:end -->', '',
+    '## Contents', '', '[Read](#contents-1)',
+  ].join('\n') });
+  const { blocks, expectedLinks } = await run();
+  const contents = blocks.find((block) => block.line === 9);
+  assert.deepEqual(contents.anchors, ['contents-1']);
+  assert.equal(expectedLinks[0].target, '#' + contents.section);
+  book.sourceMap = false;
+  assert.ok((await run()).chapters[0].html.includes(`href="#${contents.section}"`));
+  book.sourceMap = true;
+  put('part.md', [
+    '# One', '', '<a id="stable"></a>', '', '<!-- web-only:start -->', '',
+    '[Navigation](#one)', '', '<!-- web-only:end -->', '', '## Intro', '', '[Read](#stable)',
+  ].join('\n'));
+  const result = await run();
+  const intro = result.blocks.find((block) => block.line === 11);
+  assert.deepEqual(intro.anchors, ['stable', 'intro']);
+  assert.equal(result.expectedLinks[0].target, '#' + intro.section);
+  put('part.md', [
+    '# One', '', '<!-- web-only:start -->', '', '<a id="hidden"></a>', '',
+    '<!-- web-only:end -->', '', '## Intro',
+  ].join('\n'));
+  const visible = (await run()).blocks.find((block) => block.line === 9);
+  assert.deepEqual(visible.anchors, ['intro']);
+});
+
 test('only mapped links inherit the repository protocol for sources in both modes', async (t) => {
   const text = '# Hello\n\n# Index\n\n# One\n\n[More](//example.org/x)';
   const structure = { introHeading: 'Hello', githubTocHeading: 'Index', parts: [{ title: 'Book', startHeading: 'One' }] };
@@ -291,4 +337,41 @@ test('the explicit README list keeps order, deduplicates files and checks contai
   assert.throws(() => sourcesFromToc(toc), /Missing chapter/u);
   put('chapters.md', '- [No](../outside.md)');
   assert.throws(() => sourcesFromToc(toc), /escapes the project root/u);
+});
+
+test('nested headings reserve their names and resolve across files in document order', async (t) => {
+  const { run } = await setup(t, {
+    'a.md': '# One\n\n[Quote](b.md#section) [List](b.md#section-1) [Last](b.md#section-2)',
+    'b.md': '# Two\n\n> ## Section\n\n- ## Section\n\n## Section',
+  });
+  const { blocks, expectedLinks } = await run();
+  const names = blocks.filter((b) => b.file === 'b.md' && b.line > 1 && b.kind === 'heading');
+  assert.deepEqual(names.map((b) => b.line), [3, 5, 7]);
+  assert.deepEqual(expectedLinks.map((link) => link.target), names.map((b) => '#' + b.section));
+  assert.equal(new Set(names.map((b) => b.section)).size, 3);
+});
+
+test('a mapped single file uses source-relative paths and preserves print IDs for duplicate web headings', async (t) => {
+  const { book, put } = await setup(t, {
+    'manual/chapter.md': '# Intro\n\n# Quiz\n\n# One\n\n[File](book.yml) [First](#quiz-1) [Last](#quiz-2)\n\n## Quiz\n\n## Quiz',
+  }, {
+    source: 'manual/chapter.md', projectRoot: '.', sourceMap: true,
+    structure: { introHeading: 'Intro', githubTocHeading: 'Quiz', parts: [{ title: 'Part', startHeading: 'One' }] },
+  });
+  put('manual/book.yml', 'test');
+  const sources = readSources(book);
+  const result = await transformReadme(sources.markdown, book, { sources, releaseVersion: 'v1.2.3' });
+  assert.deepEqual(result.expectedLinks.map((link) => link.target), [
+    'https://example.com/project/blob/v1.2.3/manual/book.yml', '#quiz', '#quiz-1',
+  ]);
+});
+
+test('a BOM cannot hide the last character from a block digest or move a manual alias', async (t) => {
+  const body = '\uFEFF# One\n\n<a id="old"></a>\n\n## Value\n\n10';
+  const { book, run, put } = await setup(t, { 'a.md': body });
+  assert.equal(readSources(book).markdown, body);
+  const first = await run();
+  assert.deepEqual(first.blocks.find((b) => b.line === 5).anchors, ['old', 'value']);
+  put('a.md', body.slice(0, -1) + '1');
+  assert.notEqual(first.blocks.at(-1).sha256, (await run()).blocks.at(-1).sha256);
 });

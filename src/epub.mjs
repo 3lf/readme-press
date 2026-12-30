@@ -36,6 +36,9 @@ function readEdition(path, quality, edition, blocks) {
   if (!['normal', 'high', 'print'].includes(selected)) throw new Error('Invalid EPUB reference quality.');
   const output = manifest.outputs?.[selected];
   const map = readMap(dirname(path), output);
+  if (![0, 1].includes(map.coverPages)) {
+    throw new Error('Rebuild the PDF and source map to record the cover count.');
+  }
   const pdf = resolveManifestPdfPath(dirname(path), output, { quality: selected });
   if (hash(readFileSync(pdf)) !== map.pdfSha256) throw new Error('The reference PDF changed after the build.');
   if (manifest.sourceSha256 !== edition.sourceSha256 || manifest.repository?.url !== edition.repository ||
@@ -56,22 +59,24 @@ function pageStarts(map, warnings) {
   if (!map) return starts;
   const first = new Map();
   for (const block of map.blocks) {
-    for (const box of block.boxes) {
-      if (!first.has(box.page) || box.y < first.get(box.page).y) first.set(box.page, { block, y: box.y });
+    const visible = block.boxes.filter((box) => box.width > 0 && box.height > 0);
+    const start = visible.reduce((page, box) => Math.min(page, box.page), Infinity);
+    for (const box of visible) {
+      if (!first.has(box.page) || box.y < first.get(box.page).y) first.set(box.page, { block, y: box.y, start });
     }
   }
-  for (const [page, { block }] of [...first].sort(([a], [b]) => a - b)) {
-    if (block.pages[0] !== page || !['heading', 'paragraph', 'code', 'blockquote', 'listItem'].includes(block.kind)) {
+  for (const [page, { block, start }] of [...first].sort(([a], [b]) => a - b)) {
+    if (start !== page || !['heading', 'paragraph', 'code', 'blockquote', 'listItem'].includes(block.kind)) {
       warnings.push(`Skipped ambiguous PDF page ${page}.`);
       continue;
     }
-    const label = map.pageLabels?.[page - 1] ?? String(page - (map.coverPages ?? 0));
+    const label = map.pageLabels?.[page - 1] ?? String(page - map.coverPages);
     starts.set(block.id, { id: `page-${page}`, label, page });
   }
   return starts;
 }
 
-function packageDocument({ config, files, modified, identifier, edition, reference }) {
+function packageDocument({ config, files, modified, identifier, edition, reference, visual }) {
   const { metadata: m } = config;
   const items = [], spine = [];
   for (const [href, { type, properties }] of files) {
@@ -79,7 +84,6 @@ function packageDocument({ config, files, modified, identifier, edition, referen
     items.push(`<item id="${id}" href="${href}" media-type="${type}"${properties ? ` properties="${properties}"` : ''}/>`);
     if (type === 'application/xhtml+xml') spine.push(`<itemref idref="${id}"${href === 'fonts.xhtml' ? ' linear="no"' : ''}/>`);
   }
-  const visual = [...files.values()].some((f) => f.type.startsWith('image/') && !f.properties);
   const summary = /^fa\b/iu.test(m.language)
     ? 'اندازهٔ متن قابل تغییره. از فهرست می‌تونی مستقیم به هر فصل بری.'
     : 'You can change the text size and navigate to chapters from the contents.';
@@ -156,7 +160,7 @@ function archive(config, result, context, edition, modified, map) {
     <p><a dir="ltr" href="${attr(edition.repository)}">${text(config.repository.display)}</a></p>`;
   add('title.xhtml', document(m, m.title, `<div class="title">${title}</div>`, 'titlepage'));
   add('nav.xhtml', ''); // Reserve the spine position before the first chapter.
-  const { links, contents } = contentFiles(config, result.chapters, context, add);
+  const { links, contents, visual } = contentFiles(config, result.chapters, context, add);
   const pages = [];
   for (const marker of markers.values()) {
     if (!marker.href) edition.warnings.push(`No EPUB target for PDF page ${marker.page}.`);
@@ -171,7 +175,7 @@ function archive(config, result, context, edition, modified, map) {
   for (const [href, image] of assets) files.set(href, { ...image, properties: href === coverImage ? 'cover-image' : '' });
 
   const identifier = epubIdentifier(edition);
-  const opf = packageDocument({ config, files, modified, identifier, edition, reference: pages.length ? map : null });
+  const opf = packageDocument({ config, files, modified, identifier, edition, visual, reference: pages.length ? map : null });
   const entries = {
     mimetype: [Buffer.from('application/epub+zip'), { level: 0 }],
     'META-INF/container.xml': encodeXml(container),

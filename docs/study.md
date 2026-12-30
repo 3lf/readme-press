@@ -28,7 +28,8 @@ Save this example as `study.json`.
 
 A question must link to its answer. The answer must link back to that question.
 If you give a hint ID, the question must also link to it.
-Use one question and one answer per pair.
+Use separate sections for the question, hint and answer. Two aliases for the same heading count as one section.
+Links can use either alias. Use each section in only one exercise.
 The tool checks each heading up to the next heading at the same or a higher level.
 You can put a permanent anchor such as `<a id="quiz"></a>` on its own line before a heading.
 
@@ -91,6 +92,7 @@ The author selects these destinations. The check does not infer the meaning of a
 Set `manifest` to a local build manifest, for example `dist/manifest.json`.
 List the same source files in build order. Use the same root as the source map.
 The tool verifies the source, map and PDF hashes before it reads the primary edition.
+The index uses the first page with a visible heading box. Older maps without boxes use the first listed page.
 For a mapped heading, the index shows its printed label if available. Otherwise it shows the physical PDF page.
 A destination without a mapped heading keeps its GitHub link.
 

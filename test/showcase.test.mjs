@@ -162,3 +162,16 @@ test('showcase requires an explicit public asset receipt for this version and fi
     { url: receipt.url.replace('book.pdf', 'other.pdf') },
   ]) await assert.rejects(run([{ ...book, release: { ...receipt, ...changed } }], {}, true), /verified/u);
 });
+
+test('showcase requires a canonical release tag even when the receipt matches', async (t) => {
+  const { run, book, manifest, write, receipt } = await project(t);
+  const preview = (releaseVersion) => {
+    write('build.json', JSON.stringify({ ...manifest, releaseVersion }));
+    const url = receipt.url.replace('v2.0.0', releaseVersion);
+    return run([{ ...book, release: { ...receipt, url } }]);
+  };
+  for (const tag of ['v01.2.3', 'v2.0.0-rc.01', ' v2.0.0']) {
+    await assert.rejects(preview(tag), /release version|version tag/u);
+  }
+  assert.match((await preview('v2.0.0-rc.1')).markdown, /download\/v2\.0\.0-rc\.1\/book\.pdf/u);
+});

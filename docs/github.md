@@ -48,7 +48,8 @@ These checks cannot simulate the GitHub app. Check the result on a phone with im
 
 A file near its limit gets a cut proposal. The tool prefers a balanced split before a top-level chapter.
 Use `splitDepth` from 1 to 6 to allow lower headings.
-The tool keeps reference definitions, footnotes and matching `-try` and `-answer` IDs together.
+The tool keeps reference definitions, footnotes and matching `-try`, `-hint` and `-answer` IDs together.
+It skips headings inside a `web-only` region.
 The byte estimates exclude new navigation and bookmark links.
 
 To request a split, specify a listed path and a **new** output directory. Its parent must exist.
@@ -65,6 +66,7 @@ The command leaves the original files intact. It puts these items in the new fol
 - A `split.json` report with the cut line, byte counts, old fragments and link edits.
 
 The split adds previous and next links. Both halves retain their original image folder.
+The new links and bookmarks stay in `web-only` regions. PDF and EPUB builds omit them in [array mode](sources.md).
 The first file keeps a link for each old fragment that now belongs to the second file.
 An external bookmark leads to that link. GitHub does not redirect the bookmark automatically.
 
@@ -74,4 +76,6 @@ A successful split can resolve the original size error. The report retains the o
 
 Review the proposed files in a copy of your project. Only copy the approved Markdown files into place.
 Update the chapter order in your book and check configs.
+For a PDF or EPUB, each file in the array needs a level-one heading.
+If you split at a lower level, add a chapter title to the second file before the build.
 Check external references, unlisted files and book-specific navigation by hand. Run the check again.

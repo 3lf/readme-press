@@ -23,6 +23,11 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 - Check exercise, hint and answer links with `study`. Generate a bilingual Markdown index with optional page numbers.
 - Assemble local files for several volumes with `collection`. Check editions, file names and hashes before publication.
 
+### Changed
+
+- TypeScript users must replace interface extensions of `ReadmePressConfig` and `LoadedConfig` with intersections (`&`).
+  Check `structure` before you call `selectBook` on a general config. See the [migration examples](./docs/programmatic-api.md#typescript-migration-for-single-files).
+
 ## [0.4.0] - 2026-10-01
 
 ### Added

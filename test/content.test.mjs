@@ -112,6 +112,16 @@ test('exact examples and excerpts compare LF and CRLF independently in both file
   }
 });
 
+test('exact examples ignore shared indentation but keep relative indentation and printed lines', async (t) => {
+  const { render, file } = await examples(t);
+  const code = '    if (x) {\n        fn();\n    }';
+  writeFileSync(file, `// region stuff\n\n${code}\n\n// endregion\n`);
+  const result = await render(block(`\n${code}\n`));
+  assert.match(result.chapters[1].html, /example\.js#L3-L5/u);
+  await render(block('if (x) {\n    fn();\n}'));
+  await assert.rejects(render(block(code.replace('        fn', '    fn'))), /differs/u);
+});
+
 test('excerpts preserve line order and teaching examples require a real destination', async (t) => {
   const { render, code } = await examples(t);
   const excerpt = (text) => render(block(text, 'example.js#stuff excerpt'));

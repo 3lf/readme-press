@@ -61,7 +61,16 @@ export interface BookSourceMap {
   pdfSha256: string;
   pageCount: number;
   blocks: Array<SourceBlock & { pages: number[]; boxes: PageBox[] }>;
-  links: Array<PageBox & { target: string; destinationPage?: number; file?: string; line?: number; footer?: boolean; uri?: string }>;
+  links: Array<PageBox & {
+    /** Rectangles with the same anchor belong to one link in this map. */
+    anchor?: number;
+    target: string;
+    destinationPage?: number;
+    file?: string;
+    line?: number;
+    footer?: boolean;
+    uri?: string;
+  }>;
 }
 
 export interface NetworkPolicy {
@@ -288,6 +297,8 @@ export interface BuildOutput {
 export interface StagedManifest {
   engine: { name: string; version: string };
   source: string;
+  /** Absolute input paths in book order for an array source. */
+  sources?: string[];
   sourceSha256: string;
   sourceCommit: string | null;
   releaseVersion: string | null;

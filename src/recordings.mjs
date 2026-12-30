@@ -71,9 +71,9 @@ export function verifyOutput(marker, block, ctx) {
       const expected = !gap && !selected && candidates.size === 1 ? recorded[positions[0] + 1] : undefined;
       const reason = !gap && !selected && recorded.includes(row, positions[0] + 1)
         ? 'Mark a gap with ... on a separate line.'
-        : expected != null ? `Expected "${expected}".` : 'Check the value and line order.';
+        : 'Check the value and line order.';
       const file = ctx.sourceFile;
-      throw new ReadmePressError(`${file}:${line}: Recording ${id} differs at "${row}". ${reason}`, {
+      throw new ReadmePressError(`${file}:${line}: Recording ${id} differs. ${reason}`, {
         code: 'ERR_RECORDING', details: { file, line, id, actual: row, expected },
       });
     }
@@ -116,6 +116,7 @@ export function checkRecordings(config, ctx) {
   }
   for (const [path, hash] of ctx.recordings?.inputs ?? []) {
     if (digest(readFileSync(path)) !== hash) throw new Error('A recording changed during the build. Retry with stable files.');
+    ctx.exampleReads?.push({ path, sha256: hash });
     ctx.snippetFiles.add(path);
   }
 }

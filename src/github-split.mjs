@@ -25,7 +25,7 @@ function change(doc, link, destination) {
 }
 
 function replaceRange(doc, from, to, edits) {
-  let result = '', cursor = from;
+  let result = from === 0 && doc.original !== doc.raw ? '\uFEFF' : '', cursor = from;
   for (const edit of edits.filter((e) => e.from >= from && e.from < to).sort((a, b) => a.from - b.from)) {
     if (edit.from < cursor || edit.to > to) throw new Error(`${doc.file}: Overlapping link edits.`);
     result += doc.raw.slice(cursor, edit.from) + edit.value;
@@ -37,7 +37,7 @@ function replaceRange(doc, from, to, edits) {
 function parts(doc, plan, edits) {
   const lineEnd = doc.raw.includes('\r\n') ? '\r\n' : '\n';
   const cut = doc.raw.split(lineEnd).slice(0, plan.line - 1).join(lineEnd).length + lineEnd.length;
-  if (Buffer.byteLength(doc.raw.slice(0, cut)) !== plan.firstBytes) {
+  if (Buffer.byteLength(doc.raw.slice(cut)) !== plan.remainingBytes) {
     throw new Error('A split needs consistent line breaks and a heading at the start of a line.');
   }
   const before = replaceRange(doc, 0, cut, edits);
@@ -54,9 +54,10 @@ function parts(doc, plan, edits) {
   const bookmarks = plan.redirects.map(({ from, to }) =>
     `<a id="${escapeHtmlAttribute(from)}"></a><a href="${next}#${encode(to)}">${forward} · ${escapeHtmlAttribute(from)}</a><br>`);
   const index = bookmarks.length ? ['<details>', `<summary>${fa ? 'نشانی‌های قبلی' : 'Old bookmarks'}</summary>`, ...bookmarks, '</details>'] : [];
+  const navigation = (link, extra = []) => ['<!-- web-only:start -->', '', link, '', ...extra, '', '<!-- web-only:end -->'];
   return [
-    [before, `[${forward}](${next})`, '', ...index, ...close, ''].join(lineEnd),
-    [...open, `[${back}](${previous})`, '', after].join(lineEnd),
+    [before, ...navigation(`[${forward}](${next})`, index), ...close, ''].join(lineEnd),
+    [...open, ...navigation(`[${back}](${previous})`), '', after].join(lineEnd),
   ];
 }
 
@@ -87,7 +88,7 @@ export function stageSplit({ configFile, schema, book, plan, replacements, out, 
     }
     for (const link of [...doc.links, ...doc.images]) staged.target(doc, link.href);
   }
-  if (book.files.some((doc) => readFileSync(doc.path, 'utf8') !== doc.raw)) throw new Error('A source changed during the split.');
+  if (book.files.some((doc) => readFileSync(doc.path, 'utf8') !== doc.original)) throw new Error('A source changed during the split.');
   if (files.some(({ file }) => file.toLowerCase().split('/').includes('.git'))) throw new Error('Do not stage a .git directory.');
   const directory = resolve(out);
   mkdirSync(directory);

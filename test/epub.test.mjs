@@ -59,6 +59,8 @@ test('EPUB uses a deterministic archive, local images, RTL chapters and distinct
   const { xml, links } = open(options.out);
   assert.match(xml('book.opf'), /page-progression-direction="rtl"/u);
   assert.match(xml('book.opf'), /properties="cover-image"/u);
+  assert.match(xml('book.opf'), /property="schema:accessMode">visual</u);
+  assert.match(xml('book.opf'), /property="schema:accessModeSufficient">textual,visual</u);
   assert.match(xml('book.opf'), /font\/woff2/u);
   assert.match(xml('fonts.xhtml'), /SIL OPEN FONT LICENSE/iu);
   assert.match(xml('title.xhtml'), /مثال &amp; آزمایش/u);
@@ -73,6 +75,24 @@ test('EPUB uses a deterministic archive, local images, RTL chapters and distinct
   assert.deepEqual(readFileSync(options.out), readFileSync(join(options.dir, 'copy.epub')));
 });
 
+test('a cover or decoration alone does not require visual access', async (t) => {
+  const o = book(t, { 'a.md': '# A\n\n![](rule.svg)' });
+  writeFileSync(join(o.dir, 'rule.svg'), '<svg width="40" height="2" xmlns="http://www.w3.org/2000/svg"><rect width="40" height="2"/></svg>');
+  for (const markdown of ['# A', '# A\n\n![](rule.svg)']) {
+    writeFileSync(join(o.dir, 'a.md'), markdown);
+    const out = join(o.dir, markdown.length + '.epub');
+    const result = await runEpub({ ...o, out, cover: 'rule.svg' });
+    assert.equal(result.assets, 1);
+    const { xml } = open(out);
+    assert.doesNotMatch(xml('book.opf'), /property="schema:accessMode">visual</u);
+    assert.match(xml('book.opf'), /property="schema:accessModeSufficient">textual</u);
+    if (markdown.includes('!')) assert.match(xml('chapter-1.xhtml'), /<img [^>]*alt=""/u);
+  }
+  writeFileSync(join(o.dir, 'a.md'), '# A\n\n<img src="rule.svg">');
+  await runEpub(o);
+  assert.match(open(o.out).xml('chapter-1.xhtml'), /alt="تصویر"/u);
+});
+
 test('EPUB CLI exports local MathML and reports errors before publication', async (t) => {
   const o = book(t, { 'math.md': '# Math\n\n$`p_{\\max}`$\n\n```math\n\\frac{a}{b}\n```' }, { math: true });
   const args = ['epub', '--config', o.configFile, '--out', o.out, '--release-version', 'v1.2.3'];
@@ -83,6 +103,7 @@ test('EPUB CLI exports local MathML and reports errors before publication', asyn
   assert.equal(logs[0].releaseVersion, 'v1.2.3');
   const { xml } = open(o.out);
   assert.match(xml('book.opf'), /properties="mathml"/u);
+  assert.doesNotMatch(xml('book.opf'), /property="schema:accessMode">visual</u);
   assert.match(xml('chapter-1.xhtml'), /<mfrac>/u);
   assert.match(xml('chapter-1.xhtml'), /<msub><mi>p<\/mi><mrow>/u);
   assert.doesNotMatch(xml('chapter-1.xhtml'), /<script|<style/iu);
@@ -128,4 +149,19 @@ test('trusted author HTML cannot transfer active content into the EPUB', async (
   const { xml } = open(o.out);
   assert.match(xml('chapter-1.xhtml'), /Keep this/u);
   assert.doesNotMatch(xml('chapter-1.xhtml'), /script|onclick|window\.fail|unsafe\(\)/iu);
+});
+
+test('single-file EPUB maps duplicate web names to the correct text and the contents', async (t) => {
+  const o = book(t, { 'guide.md': [
+    '# Intro', '', '[Contents](#quiz) [First](#quiz-1) [Last](#quiz-2) [Title](#rp-contents)', '',
+    '# Quiz', '', '# Start', '', '## Quiz', '', 'First topic.', '', '## Quiz', '', 'Last topic.', '', '## RP Contents',
+  ].join('\n') }, {
+    source: 'guide.md',
+    structure: { introHeading: 'Intro', githubTocHeading: 'Quiz', parts: [{ title: 'Part', startHeading: 'Start' }] },
+  });
+  await runEpub(o);
+  const { xml } = open(o.out);
+  const targets = [...xml('chapter-2.xhtml').matchAll(/<h2 id="([^"]+)"/gu)].map((m) => 'chapter-2.xhtml#' + m[1]);
+  assert.equal(targets.length, 3);
+  assert.deepEqual([...xml('chapter-1.xhtml').matchAll(/<a href="([^"]+)"/gu)].map((m) => m[1]), ['nav.xhtml#toc', ...targets]);
 });

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PDFDocument, PDFName } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import { parseCliArgs } from '../src/cli.mjs';
 import { runLocate } from '../src/navigation.mjs';
 import { addPageLabels, checkPageLabels, linkFooter, pageLabels } from '../src/navigation-pdf.mjs';
@@ -29,6 +29,34 @@ test('locate accepts one direction and rejects invalid source map settings', () 
   for (const options of [{ pageLabels: true }, { footer: { link: true } }]) {
     assert.throws(() => validateConfig({ metadata, repository, source: ['one.md'], sourceMap: false, ...options }), /source map/u);
   }
+});
+
+test('a wrapped link needs the full width of both lines, even across pages', async () => {
+  const doc = await PDFDocument.create();
+  doc.catalog.set(PDFName.of('Dests'), doc.context.obj({}));
+  const pages = [doc.addPage([200, 200]), doc.addPage([200, 200])];
+  const rects = [
+    { page: 1, x: 20, y: 40, width: 100, height: 10 },
+    { page: 1, x: 20, y: 60, width: 80, height: 10 },
+    { page: 2, x: 20, y: 40, width: 100, height: 10 },
+  ];
+  const layout = { links: [{ href: repository.url, rects }], targets: [] };
+  const map = () => mapPdfLinks(doc, [], layout, 0);
+  function annotate(page, rect) {
+    page.node.addAnnot(doc.context.register(doc.context.obj({
+      Type: 'Annot', Subtype: 'Link', Rect: rect,
+      A: { S: 'URI', URI: PDFString.of(repository.url) },
+    })));
+  }
+  annotate(pages[0], [20, 150, 120, 160]);
+  assert.throws(map, /Missing PDF link.*page 2|page 2.*Missing PDF link/u);
+  annotate(pages[1], [20, 150, 120, 160]);
+  assert.throws(map, /Missing PDF link/u);
+  annotate(pages[0], [80, 130, 100, 140]);
+  annotate(pages[0], [20, 130, 70, 140]);
+  assert.throws(map, /Missing PDF link/u);
+  annotate(pages[0], [70.05, 130, 80, 140]);
+  assert.equal(map().length, 5);
 });
 
 test('a second link to the same URL cannot replace a missing footer rectangle', async () => {

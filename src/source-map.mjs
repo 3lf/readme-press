@@ -16,6 +16,27 @@ export async function captureSourceMap(page, proof = false) {
     const fragments = [];
     const selector = '#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]';
     const pt = (px) => Math.round(px * 750) / 1000;
+    function proofRanges(el) {
+      if (!measure) return [];
+      if (!el.matches('li')) return [null];
+      // Never extend a text crop across a nested list or a separate source block.
+      const ranges = [];
+      let range;
+      for (const node of el.childNodes) {
+        if (node.matches?.('ol, ul, [data-rp-block]')) {
+          range = null;
+        } else if (node.textContent.trim()) {
+          if (!range) {
+            range = document.createRange();
+            range.setStartBefore(node);
+            ranges.push(range);
+          }
+          range.setEndAfter(node);
+        }
+      }
+      // A null range measures the block itself, including a loose list container.
+      return ranges.length ? ranges : [null];
+    }
     for (const [i, sheet] of document.querySelectorAll(selector).entries()) {
       const origin = sheet.getBoundingClientRect();
       const box = (rect) => ({
@@ -26,20 +47,30 @@ export async function captureSourceMap(page, proof = false) {
         if (el.dataset.rpBlock) {
           const id = el.dataset.rpBlock;
           boxes.push({ id, ...box(el.getBoundingClientRect()) });
-          if (measure) {
+          for (const itemRange of proofRanges(el)) {
             // Select the code itself. The panel can have a separate language label.
-            const content = el.querySelector('pre') ?? (el.matches('figure') ? el.querySelector('img') : null) ?? el;
+            const item = el.matches('li');
+            const content = item ? el
+              : el.querySelector('pre') ?? (el.matches('figure') ? el.querySelector('img') : null) ?? el;
             let rect = content.getBoundingClientRect();
-            if (content.matches('pre')) {
+            let text;
+            if (itemRange) {
+              rect = itemRange.getBoundingClientRect();
+              text = itemRange.toString();
+            } else if (content.matches('pre')) {
               const range = document.createRange();
               range.selectNodeContents(content.querySelector('code') ?? content);
               const textRect = range.getBoundingClientRect();
               if (textRect.height && textRect.width) rect = textRect;
+              const lines = content.querySelectorAll(':scope > .bidi-line');
+              text = lines.length ? Array.from(lines, (line) => line.textContent).join('\n') : content.textContent;
+            } else if (content.matches('h1,h2,h3,h4,h5,h6,p')) {
+              text = content.textContent;
             }
             const column = el.closest('.chapter-body')?.getBoundingClientRect();
             const fragment = { id, ...box(rect) };
-            if (content.matches('h1,h2,h3,h4,h5,h6,p,pre')) {
-              fragment.text = content.textContent;
+            if (text !== undefined) {
+              fragment.text = text;
               fragment.fontSize = pt(parseFloat(getComputedStyle(content).fontSize));
             }
             if (el.matches('h1')) fragment.opener = true;

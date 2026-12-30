@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ReadmePressError, toReadmePressError } from './errors.mjs';
 
+const PDF_QUALITIES = ['normal', 'print', 'high'];
 const COMMON_OPTIONS = {
   debug: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
@@ -90,7 +91,7 @@ export function parseCliArgs(args) {
     ].map((name) => [name, { type: 'string' }])));
     if (values.help) return { command: 'help', debug: Boolean(values.debug) };
     for (const key of Object.keys(values)) if (values[key] === '') throw usageError(`Missing value for --${key}.`);
-    if (values.quality && !['normal', 'print', 'high'].includes(values.quality)) throw usageError('Select one quality.');
+    if (values.quality && !PDF_QUALITIES.includes(values.quality)) throw usageError('Select one quality.');
     if ([values.page, values['printed-page'], values.source].filter(Boolean).length > 1
       || [values.line, values.anchor].filter(Boolean).length !== Number(Boolean(values.source))) {
       throw usageError('Select one page or one source with a line or an anchor.');
@@ -115,7 +116,7 @@ export function parseCliArgs(args) {
       'release-version': { type: 'string' }, commit: { type: 'string' },
     });
     if (values.help) return { command: 'help', debug: Boolean(values.debug) };
-    if (values.quality !== undefined && (!values.manifest || !['normal', 'print', 'high'].includes(values.quality))) {
+    if (values.quality !== undefined && (!values.manifest || !PDF_QUALITIES.includes(values.quality))) {
       throw usageError('Select a manifest and a single PDF quality for EPUB page references.');
     }
     if (!['mathml', 'image'].includes(values.math ?? 'mathml')) throw usageError('Select mathml or image.');
@@ -133,7 +134,7 @@ export function parseCliArgs(args) {
       pdfium: { type: 'boolean' }, out: { type: 'string' }, crops: { type: 'boolean' }, compare: { type: 'string' },
     });
     if (values.help) return { command: 'help', debug: Boolean(values.debug) };
-    if (values.quality !== undefined && !['normal', 'print', 'high'].includes(values.quality)) {
+    if (values.quality !== undefined && !PDF_QUALITIES.includes(values.quality)) {
       throw usageError('Select one quality for proof checks.');
     }
     if (!['text', 'layout', 'all'].includes(values.checks ?? 'all')) throw usageError('Select text, layout or all.');
@@ -153,7 +154,7 @@ export function parseCliArgs(args) {
       out: { type: 'string' }, quality: { type: 'string' },
     });
     if (values.help) return { command: 'help', debug: Boolean(values.debug) };
-    if (values.quality !== undefined && !['normal', 'print', 'high'].includes(values.quality)) {
+    if (values.quality !== undefined && !PDF_QUALITIES.includes(values.quality)) {
       throw usageError('Select one quality for comparison.');
     }
     return {
@@ -197,7 +198,7 @@ export function parseCliArgs(args) {
     if (values.page !== undefined && (!/^[1-9]\d*$/u.test(values.page) || !Number.isSafeInteger(Number(values.page)))) {
       throw usageError('Use a positive integer for --page.');
     }
-    if (values.quality !== undefined && !['normal', 'print', 'high'].includes(values.quality)) {
+    if (values.quality !== undefined && !PDF_QUALITIES.includes(values.quality)) {
       throw usageError('Select one quality for inspection.');
     }
     return {

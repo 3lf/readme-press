@@ -176,6 +176,9 @@ export async function runQa({
   };
 
   check(manifest.source === config.sourcePath, 'manifest source matches configuration');
+  if (Array.isArray(config.source)) {
+    check(JSON.stringify(manifest.sources) === JSON.stringify(config.sourcePaths), 'manifest sources match the configured order');
+  }
   check(manifest.repository?.url === config.repository.url, 'manifest repository matches configuration');
   check(manifest.engine?.name === 'readme-press', 'manifest identifies README Press');
   const diagnosticErrors = Array.isArray(manifest.diagnostics)
@@ -280,7 +283,9 @@ export async function runQa({
     const imageInventory = runTool('pdfimages', ['-list', pdfPath]);
     if (imageInventory) {
       const imageLines = imageInventory.split('\n').filter((line) => /^\s*\d+\s+\d+\s+image\s+/.test(line));
-      const jpegCount = imageLines.filter((line) => /\s+jpeg\s+/.test(line)).length;
+      // Poppler lists each placement. The manifest lists each optimized image once.
+      const jpegCount = new Set(imageLines.filter((line) => /\s+jpeg\s+/.test(line))
+        .map((line) => line.match(/\s+jpeg\s+\S+\s+(\d+\s+\d+)\s+/u)?.[1] ?? line)).size;
       if (requested === 'normal') {
         check(jpegCount === manifest.optimizedFigures.length, 'normal PDF uses JPEG for optimized figures', `${jpegCount}`);
       } else {

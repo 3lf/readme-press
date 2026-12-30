@@ -7,6 +7,8 @@ Use a proof to check each text region on its own page. The proof can also find l
 
 Set `proof: true` in the book config. This option enables the source map.
 Omit `sourceMap` or set it to `true`. Other builds do not store proof text.
+If an older proof map has no `formulas` list, rebuild the book before a text check.
+Layout checks still accept those maps.
 
 Keep the proof maps, JSON, image crops and Markdown reports private. They can include book text and source paths.
 Use Poppler from your system for text checks and crops.
@@ -18,6 +20,8 @@ npx readme-press proof --manifest dist/manifest.json --quality high --out review
 
 Set `--out` to a new directory outside the build folder.
 Open `review/README.md` or inspect `review/report.json`.
+The Markdown report shows the PDF SHA-256. The JSON and the API return it as `pdfSha256`.
+Match this value to the selected PDF in the build manifest or the collection.
 Omit `--out` and `--crops` to get JSON on stdout only.
 The CLI returns a nonzero status for errors or a failed style comparison. Warnings alone do not cause a failure.
 
@@ -34,9 +38,15 @@ console.log(result.ok, result.findings);
 
 - Use `--checks text` to compare headings, prose and code. The default is `all`.
   The check compares the book HTML before the layout hooks with the printed fragments.
+  This includes text directly inside list items. Nested items and paragraphs have separate checks.
   Poppler extracts each fragment from its own PDF rectangle. Many regions take longer to check.
+  The API waits for each extraction and image crop in turn. Other requests can proceed while each tool runs.
   Prose permits line wraps and direction controls. The check retains joiners, Persian digits and punctuation.
-  Differences in code indentation produce a separate warning. A missing text layer causes an error.
+  The `CODE_SPACING` warning identifies spacing changes in the layout or in the copied code.
+  Check `actual.layout` for a layout change. A missing text layer causes an error.
+  An inline formula in a paragraph or direct list text triggers a `MANUAL_TEXT` warning.
+  The tool checks the layout text but skips extraction for that block.
+  Check formulas and nearby text in the PDF. Check table cells manually. The text check skips them without a warning.
   Text inside images, formulas and diagrams needs visual inspection.
 - Use `--pdfium` for an independent second extraction. Install `pypdfium2` in the active Python 3 environment first.
   Only this option needs Python. The check reports a warning if only one extractor matches.
@@ -84,4 +94,5 @@ npx readme-press proof --manifest candidate/manifest.json --quality high --compa
 
 Both builds need a proof map. The comparison includes the [page comparison](./diff.md).
 It flags changes to source blocks, link targets or smaller measured text on matching blocks.
+If blank lines move blocks without a change to their content or order, the tool still compares font sizes.
 It cannot judge readability or artistic intent. Inspect the affected pages before you accept the change.

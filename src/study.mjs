@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { toString as text } from 'mdast-util-to-string';
 import { visit } from 'unist-util-visit';
 import { z } from 'zod';
-import { bookSettings, encode, label, lineOf, readBook } from './book-index.mjs';
+import { bookSettings, encode, exerciseId, label, lineOf, readBook } from './book-index.mjs';
 import { escapeHtmlText } from './html.mjs';
 import { resolveManifestPdfPath } from './manifest.mjs';
 import { readMap } from './source-map.mjs';
@@ -31,7 +31,7 @@ function pages(book) {
   const path = book.input(book.config.manifest);
   const dir = dirname(path);
   const manifest = JSON.parse(readFileSync(path, 'utf8'));
-  if (manifest.sourceSha256 !== digest(book.files.map((item) => item.raw).join('\n\n'))) {
+  if (manifest.sourceSha256 !== digest(book.files.map((item) => item.original).join('\n\n'))) {
     throw new Error('Study files do not match the build. Check file order and rebuild.');
   }
   const output = manifest.outputs[manifest.primaryQuality];
@@ -41,7 +41,11 @@ function pages(book) {
   }
   const index = new Map();
   for (const block of map.blocks) {
-    if (block.pages.length && block.kind === 'heading') index.set(block.file + ':' + block.line, block.pages[0]);
+    if (block.kind !== 'heading') continue;
+    const page = block.boxes
+      ? block.boxes.find((box) => box.width > 0 && box.height > 0)?.page
+      : block.pages[0];
+    if (page) index.set(block.file + ':' + block.line, page);
   }
   return (file, line) => {
     const page = index.get(file + ':' + line);
@@ -64,8 +68,9 @@ function section(doc, anchor) {
 function discover(doc) {
   const exercises = [], terms = [];
   for (const [name, anchor] of doc.anchors) {
-    if (!name.endsWith('-try') || !(anchor.depth || anchor.standalone)) continue;
-    const prefix = name.slice(0, -4);
+    const exercise = exerciseId(name);
+    if (exercise?.part !== 'try' || !(anchor.depth || anchor.standalone)) continue;
+    const { prefix } = exercise;
     const hint = doc.anchors.has(prefix + '-hint') ? address(doc.file, prefix + '-hint') : undefined;
     exercises.push({
       question: address(doc.file, name), answer: address(doc.file, prefix + '-answer'), hint,
@@ -141,8 +146,8 @@ export async function runStudy({ configFile }) {
     const linked = doc.links.some((link) => {
       if (link.line < anchor.line || link.line >= range.end) return false;
       try {
-        const target = book.target(doc, link.href);
-        return target?.anchor && address(target.file, target.fragment) === expected.href;
+        const target = resolve(link.href, doc);
+        return target.file === expected.file && target.line === expected.line;
       } catch { return false; } // The GitHub report identifies unrelated broken links.
     });
     if (!linked) report(code, doc, start.line, `Add a link from ${start.href} to ${expected.href}.`);
@@ -152,11 +157,11 @@ export async function runStudy({ configFile }) {
     try {
       const question = resolve(entry.question), answer = resolve(entry.answer);
       const hint = entry.hint ? resolve(entry.hint) : undefined;
-      if (question.href === answer.href || seen.has(question.href) || seen.has(answer.href)) {
-        throw new Error(`Each exercise needs distinct question and answer IDs: ${question.href}`);
+      const keys = [question, answer, hint].filter(Boolean).map((item) => item.file + ':' + item.line);
+      if (new Set(keys).size !== keys.length || keys.some((key) => seen.has(key))) {
+        throw new Error(`Each exercise needs distinct question, hint and answer sections: ${question.href}`);
       }
-      seen.add(question.href);
-      seen.add(answer.href);
+      for (const key of keys) seen.add(key);
       check(question, answer, 'ANSWER');
       check(answer, question, 'RETURN');
       if (hint) check(question, hint, 'HINT');

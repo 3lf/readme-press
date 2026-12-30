@@ -11,7 +11,7 @@ const omit = new Set(['style', 'script', 'template', 'iframe', 'object', 'embed'
 const empty = new Set(['br', 'hr', 'wbr', 'img']);
 
 function address(href, chapter, index) {
-  if (href === '#rp-contents') return 'nav.xhtml#toc';
+  if (href === '#rp:contents' || (href === '#rp-contents' && !index.has('rp-contents'))) return 'nav.xhtml#toc';
   if (href.startsWith('#')) {
     const key = decodeURIComponent(href.slice(1));
     const target = chapter.targets.get(key) ?? index.get(key);
@@ -54,7 +54,7 @@ function assignTargets(chapters) {
 }
 
 function chapterContent(chapter, index, { images, epub, pageStarts }) {
-  let hasMath = false, links = 0;
+  let hasMath = false, hasVisual = false, links = 0;
   function render(node) {
     if (node.type === 'text') return text(node.value);
     if (node.type !== 'element') return '';
@@ -75,6 +75,7 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
       const item = epub.equations[p.dataRpFormula];
       if (!item?.markup) throw new Error('Invalid EPUB equation.');
       if (epub.math === 'mathml') hasMath = true;
+      else hasVisual = true;
       const type = item.displayMode ? 'formula equation' : 'formula';
       return `<bdi class="${type}" dir="ltr" tabindex="0">${item.markup}</bdi>`;
     }
@@ -107,6 +108,8 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
     if (tag === 'img') {
       const href = images.get(p.src);
       if (!href) throw new Error(`Use only local images in ${chapter.file}.`);
+      // A chapter can use the cover asset again. Ignore decorative images.
+      if (p.alt !== '') hasVisual = true;
       add('src', href);
       add('alt', p.alt ?? '');
       if (Number(p.width) <= 64) classes.add('small');
@@ -126,7 +129,7 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
     return start + '>' + content + `</${tag}>`;
   }
   const body = chapter.tree.children.map(render).join('');
-  return { body, links, hasMath };
+  return { body, links, hasMath, hasVisual };
 }
 
 export function document(metadata, title, body, type = 'chapter') {
@@ -140,10 +143,11 @@ export function document(metadata, title, body, type = 'chapter') {
 
 export function contentFiles(config, chapters, context, add) {
   const index = assignTargets(chapters);
-  let links = 0;
+  let links = 0, visual = false;
   const entries = [];
   for (const chapter of chapters) {
-    const { body, hasMath, links: count } = chapterContent(chapter, index, context);
+    const { body, hasMath, hasVisual, links: count } = chapterContent(chapter, index, context);
+    visual ||= hasVisual;
     add(chapter.name, document(config.metadata, chapter.title, body), hasMath ? 'mathml' : '');
     const dest = chapter.targets.get(chapter.slug);
     if (!dest) throw new Error(`Missing chapter title in ${chapter.file}.`);
@@ -152,5 +156,5 @@ export function contentFiles(config, chapters, context, add) {
     entries.push(`<li><a href="${dest}">${text(chapter.title)}</a>${items ? `<ol>${items}</ol>` : ''}</li>`);
     links += count;
   }
-  return { links, contents: entries.join('') };
+  return { links, contents: entries.join(''), visual };
 }

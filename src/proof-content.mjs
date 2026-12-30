@@ -7,23 +7,36 @@ import { visit } from 'unist-util-visit';
 export function proofContent(html, blocks, fragments, coverPages) {
   const index = new Map(blocks.map((block) => [block.id, block.kind]));
   const expectations = Object.create(null);
+  const formulas = [];
   const root = unified().use(rehypeParse).parse(html);
   visit(root, 'element', (node) => {
     const id = node.properties.dataRpBlock;
-    if (!['heading', 'code', 'paragraph'].includes(index.get(id))) return;
-    let text = '', special = false, pre = null;
-    visit(node, (child) => {
+    const kind = index.get(id);
+    if (!['heading', 'code', 'paragraph', 'listItem'].includes(kind)) return;
+    // Tight lists have no paragraph tag. Child items and loose paragraphs have their own IDs.
+    const content = kind === 'listItem' ? {
+      ...node, children: node.children.filter((c) => !['ol', 'ul'].includes(c.tagName) && !c.properties?.dataRpBlock),
+    } : node;
+    let text = '', formula = false, special = false, pre = null;
+    visit(content, (child) => {
       if (child.tagName === 'pre') pre = child;
-      if (['math', 'svg', 'script', 'style'].includes(child.tagName)
-        || child.properties?.className?.includes('katex')) special = true;
+      if (child.tagName === 'math' || child.properties?.className?.includes('katex')) formula = true;
+      if (['svg', 'script', 'style'].includes(child.tagName)) special = true;
     });
-    // Equations and diagrams need a separate visual check.
-    if (special || (index.get(id) === 'code' && !pre && node.tagName !== 'pre')) return;
-    visit(pre ?? node, 'text', (child) => { text += child.value; });
-    if (text.trim()) expectations[id] = text;
+    if ((special && !formula) || (kind === 'code' && !pre)) return;
+    if (formula) formulas.push(id);
+    let firstLine = true;
+    visit(pre ?? content, (child) => {
+      if (child.properties?.className?.includes('bidi-line')) {
+        if (!firstLine) text += '\n';
+        firstLine = false;
+      }
+      if (child.type === 'text') text += child.value;
+    });
+    if (text.trim()) expectations[id] = kind === 'listItem' ? text.trim() : text;
   });
   return {
-    version: 1, expectations,
+    version: 1, expectations, formulas,
     fragments: fragments.map((box) => ({ ...box, page: box.page + coverPages })),
   };
 }

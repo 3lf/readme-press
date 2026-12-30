@@ -1,19 +1,21 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { pipeline } from 'node:stream/promises';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
+const execute = promisify(execFile);
 const switches = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 const lines = (text) => text.replace(/\r\n?/gu, '\n').replace(/\n?\f$/u, '').replace(/\n+$/u, '');
 const prose = (text) => text.normalize('NFC').replace(switches, '').replace(/\s+/gu, ' ').trim();
 const sample = (text) => text.length <= 240 ? text : text.slice(0, 120) + '…' + text.slice(-120);
 const options = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120_000 };
 
-function pdfiumText(pdf, regions) {
+async function pdfiumText(pdf, regions) {
   const script = fileURLToPath(new URL('./proof-pdfium.py', import.meta.url));
   try {
-    const result = execFileSync('python3', ['-I', script, pdf], {
-      ...options, input: JSON.stringify(regions), stdio: 'pipe',
-    });
-    return JSON.parse(result);
+    const job = execute('python3', ['-I', script, pdf], options);
+    const [result] = await Promise.all([job, pipeline([JSON.stringify(regions)], job.child.stdin)]);
+    return JSON.parse(result.stdout);
   } catch (cause) {
     throw new Error('PDFium extraction failed. Check python3 and pypdfium2 in the active environment.', { cause });
   }
@@ -45,33 +47,55 @@ export function checkExtractedText(block, box, actual, add) {
   } else if (results.every((text) => !text.trim())) {
     add(block, box, 'error', 'TEXT_MISSING', 'No text came from this region.', details);
   } else {
-    add(block, box, block.kind === 'paragraph' ? 'warning' : 'error', 'TEXT_MISMATCH',
+    add(block, box, ['paragraph', 'listItem'].includes(block.kind) ? 'warning' : 'error', 'TEXT_MISMATCH',
       'The extracted text differs from this source region.', details);
   }
 }
 
-export function textChecks(entries, pdf, pdfium, add) {
+// Pagination can consume a newline at the start or end of each code fragment.
+export function codeLayout(parts, expected) {
+  let text = '';
+  for (const part of parts) {
+    if (part && text && expected[text.length] === '\n' && !expected.startsWith(part, text.length)
+      && expected.startsWith(part, text.length + 1)) text += '\n';
+    text += part;
+  }
+  return text;
+}
+
+export async function textChecks(entries, pdf, pdfium, add) {
   const jobs = [];
-  for (const { block, expected, fragments } of entries) {
-    if (!expected || !fragments.length) continue;
-    const rendered = fragments.map((b) => b.text ?? '').join('');
-    if (prose(rendered) !== prose(expected) && prose(fragments.map((b) => b.text).join(' ')) !== prose(expected)) {
-      add(block, fragments[0], 'error', 'LAYOUT_TEXT', 'The layout changed the text before PDF export.', {
+  for (const { block, expected, formula, fragments } of entries) {
+    const first = fragments.find((b) => b.width && b.height);
+    if (!first || (!expected && !formula)) continue;
+    const parts = fragments.map((b) => b.text ?? '');
+    const code = block.kind === 'code' && Boolean(expected);
+    const rendered = code ? codeLayout(parts, expected) : parts.join('');
+    if (expected && prose(rendered) !== prose(expected) && prose(parts.join(' ')) !== prose(expected)) {
+      add(block, first, 'error', 'LAYOUT_TEXT', 'The layout changed the text before PDF export.', {
         expected: sample(expected), actual: { layout: sample(rendered) },
       });
+    } else if (code && lines(rendered) !== lines(expected)) {
+      add(block, first, 'warning', 'CODE_SPACING', 'Check the indentation and line breaks in the layout.', {
+        expected: sample(expected), actual: { layout: sample(rendered) },
+      });
+    }
+    if (formula) {
+      add(block, first, 'warning', 'MANUAL_TEXT', 'Check this formula and its text manually. The PDF text check skipped this block.');
+      continue;
     }
     for (const box of fragments) {
       if (box.text?.trim() && box.width && box.height) jobs.push({ block, box });
     }
   }
 
-  const secondary = pdfium && pdfiumText(pdf, jobs.map(({ box }) => {
+  const secondary = pdfium && await pdfiumText(pdf, jobs.map(({ box }) => {
     const { x, y, width, height, page } = box;
     return { x, y, width, height, page };
   }));
   for (const [i, { block, box }] of jobs.entries()) {
     const args = ['-enc', 'UTF-8', '-layout', ...cropArgs(box), pdf, '-'];
-    const poppler = execFileSync('pdftotext', args, options);
+    const { stdout: poppler } = await execute('pdftotext', args, options);
     checkExtractedText(block, box, { poppler: lines(poppler), ...(pdfium ? { pdfium: lines(secondary[i]) } : {}) }, add);
   }
   return jobs.length;

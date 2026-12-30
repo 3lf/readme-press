@@ -2,14 +2,10 @@ import { isUtf8 } from 'node:buffer';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { toString as text } from 'mdast-util-to-string';
-import rehypeRaw from 'rehype-raw';
-import remarkGfm from 'remark-gfm';
-import remarkParse from 'remark-parse';
-import remarkRehype from 'remark-rehype';
-import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 import { z } from 'zod';
 import { resolveContainedSource } from './paths.mjs';
+import { webHeading, webParser } from './sources.mjs';
 import { GithubSlugger } from './transform.mjs';
 
 export const label = z.string().trim().min(1).regex(/^[^\p{Cc}]+$/u);
@@ -18,17 +14,13 @@ export const bookSettings = {
   files: z.array(label).min(1).default(['README.md']),
 };
 
-const parser = unified().use(remarkParse).use(remarkGfm)
-  .use(remarkRehype, { allowDangerousHtml: true }).use(rehypeRaw);
-
 export const portable = (value) => value.split(sep).join('/');
 export const encode = (s) => encodeURIComponent(s).replaceAll('(', '%28').replaceAll(')', '%29');
 export const lineOf = (node) => node.position?.start.line ?? 1;
 
-// GitHub keeps joiners and enclosed letters that the PDF heading removes.
-export function webSlug(slugger, title) {
-  const base = title.toLowerCase().replace(/[^\p{L}\p{N}\p{M}\u200c\u200d\u{1f130}-\u{1f189} _-]/gu, '');
-  return slugger.nextName(base.replaceAll(' ', '-'));
+export function exerciseId(id) {
+  const match = /^(.+)-(try|hint|answer)$/u.exec(id);
+  return match && { prefix: match[1], part: match[2] };
 }
 
 export function readBook(configFile, schema, edits = new Map()) {
@@ -54,10 +46,12 @@ export function readBook(configFile, schema, edits = new Map()) {
     if (!/\.(?:md|markdown)$/iu.test(file)) throw new Error(`Expected Markdown: ${file}`);
     const buffer = edits.has(path) ? Buffer.from(edits.get(path)) : readFileSync(path);
     if (!isUtf8(buffer)) throw new Error(`Save ${file} as UTF-8.`);
-    const raw = buffer.toString('utf8');
+    // The Markdown parser counts offsets after the initial byte order mark.
+    const original = buffer.toString('utf8');
+    const raw = original.replace(/^\uFEFF/u, '');
     const lines = raw.split(/\r\n?|\n/u);
-    const tree = parser.parse(raw);
-    const html = parser.runSync(tree);
+    const tree = webParser.parse(raw);
+    const html = webParser.runSync(tree);
     const anchors = new Map();
     const links = [], images = [], headings = [], duplicates = [];
     const slugger = new GithubSlugger();
@@ -72,9 +66,8 @@ export function readBook(configFile, schema, edits = new Map()) {
         if (anchors.has(name)) duplicates.push({ name, line });
         else anchors.set(name, entry);
       };
-      if (/^h[1-6]$/u.test(tag) && node.position) {
-        const title = text(node, { includeImageAlt: false }).trim();
-        const heading = { title, slug: webSlug(slugger, title), line, depth: Number(tag[1]) };
+      const heading = webHeading(node, slugger);
+      if (heading) {
         headings.push(heading);
         register(heading.slug, heading);
         if (id && id !== heading.slug) register(id, heading);
@@ -97,7 +90,7 @@ export function readBook(configFile, schema, edits = new Map()) {
         }
       }
     });
-    const doc = { file, path, raw, lines, bytes: buffer.length, tree, html, headings, links, images, anchors, duplicates };
+    const doc = { file, path, original, raw, lines, bytes: buffer.length, tree, html, headings, links, images, anchors, duplicates };
     documents.set(path, doc);
     return doc;
   }

@@ -53,8 +53,9 @@ npx readme-press epub --manifest dist/manifest.json --quality normal --release-v
 ```
 
 The exporter checks the PDF file, map, chapter blocks and revision.
+If an older map lacks the cover count, rebuild the PDF and map before you request page links.
 The PDF supplies the reference page labels. A cover does not shift the printed numbers.
-The navigation document contains a page list for confirmed source locations.
+Only visible blocks can start a page in the EPUB page list.
 The exporter omits ambiguous breaks inside long blocks. Check the warnings in the receipt.
 Generated front matter can have no corresponding source block.
 Some readers show only the chapter list.

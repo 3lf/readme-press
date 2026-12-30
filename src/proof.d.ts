@@ -29,6 +29,7 @@ export interface ProofFinding {
 export interface ProofResult {
   ok: boolean;
   quality: NonNullable<ProofOptions['quality']>;
+  pdfSha256: string;
   checks: NonNullable<ProofOptions['checks']>;
   summary: string;
   errors: number;

@@ -2,6 +2,7 @@ import {
   ReadmePressError,
   defineConfig as defineBook,
   loadConfig,
+  inspectSourceMap,
   normalizeReleaseVersion,
   runBuild,
   runCollection,
@@ -46,6 +47,16 @@ const config = defineConfig({
   qa: { projectSpecificGate: true },
   release: { providerSpecificCopy: 'value' },
 }) satisfies ReadmePressConfig;
+
+type LocalConfig = ReadmePressConfig & { label: string };
+type LocalLoaded = LoadedConfig & { label: string };
+declare const local: LocalConfig | LocalLoaded;
+if (local.structure) selectBook({}, local.structure);
+
+void inspectSourceMap({ manifestPath: 'dist/manifest.json', page: 1 }).then(({ links }) => {
+  const anchors = new Set<number>();
+  for (const link of links) if (link.anchor !== undefined) anchors.add(link.anchor);
+});
 
 const checked = validateConfig(config);
 const root = new URL('file:///guide/');

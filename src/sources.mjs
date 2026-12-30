@@ -4,6 +4,8 @@ import { basename, dirname, isAbsolute, relative, sep } from 'node:path';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
+import remarkRehype from 'remark-rehype';
+import rehypeRaw from 'rehype-raw';
 import { toString as text } from 'mdast-util-to-string';
 import { SKIP, visit } from 'unist-util-visit';
 import { resolveContainedSource } from './paths.mjs';
@@ -56,16 +58,18 @@ function expandReferences(tree) {
 }
 
 // Only top-level comments delimit web navigation. Never scan the text of code fences.
-function removeWebParts(tree, file) {
+export function webOnlyNodes(tree, file) {
+  const hidden = new Set();
   let open = false;
-  tree.children = tree.children.filter((node) => {
+  for (const node of tree.children) {
     const marker = node.type === 'html' && node.value.match(/^<!--\s*web-only:(start|end)\s*-->\s*$/mu);
-    if (!marker) return !open;
+    if (open || marker) hidden.add(node);
+    if (!marker) continue;
     if (open === (marker[1] === 'start')) throw new Error(`${file}: Invalid web-only region.`);
     open = !open;
-    return false;
-  });
+  }
   if (open) throw new Error(`${file}: Missing web-only:end.`);
+  return hidden;
 }
 
 /** Read Markdown links from lists in an explicit README. Never follow a second index. */
@@ -92,36 +96,77 @@ export function sourcesFromToc(path, { configRoot, projectRoot } = {}) {
   return [...files];
 }
 
+export const webParser = unified().use(remarkParse).use(remarkGfm)
+  .use(remarkRehype, { allowDangerousHtml: true }).use(rehypeRaw);
+
+export function webHeading(node, slugger) {
+  if (!/^h[1-6]$/u.test(node.tagName) || !node.position) return;
+  const title = text(node, { includeImageAlt: false }).trim();
+  return { title, slug: webSlug(slugger, title), line: node.position.start.line, depth: Number(node.tagName[1]) };
+}
+
+// GitHub keeps joiners and enclosed letters that the PDF heading removes.
+export function webSlug(slugger, title) {
+  const base = title.toLowerCase().replace(/[^\p{L}\p{N}\p{M}\u200c\u200d\u{1f130}-\u{1f189} _-]/gu, '');
+  return slugger.nextName(base.replaceAll(' ', '-'));
+}
+
 const manualAnchor = /<a\s+(?:name|id)=(["'])([^"'<>]+)\1\s*>\s*<\/a>/giu;
 
+function manualNames(node, source, rawHtml) {
+  if (rawHtml === 'deny' || node.type !== 'paragraph' || node.children[0]?.type !== 'html') return;
+  const raw = source.text.slice(node.position.start.offset, node.position.end.offset);
+  if (!raw.replace(manualAnchor, '').trim()) return Array.from(raw.matchAll(manualAnchor), (match) => match[2]);
+}
+
+// Use the full file for GitHub fragments. The PDF omits headings and can use different IDs.
+export function webHeadings(tree, source, slugger, rawHtml, hidden) {
+  const fragments = new Map();
+  visit(webParser.runSync(tree), 'element', (node) => {
+    const heading = webHeading(node, slugger);
+    if (heading) fragments.set(node.position.start.offset, heading.slug);
+  });
+  const anchors = new Map();
+  const aliases = [];
+  visit(tree, (node, _, parent) => {
+    if (parent === tree) {
+      if (hidden?.has(node)) return SKIP;
+      const names = manualNames(node, source, rawHtml);
+      if (names) {
+        aliases.push(...names);
+        return SKIP;
+      }
+      if (node.type !== 'heading' && node.type !== 'html') aliases.length = 0;
+    }
+    if (node.type === 'heading') {
+      const name = fragments.get(node.position.start.offset);
+      anchors.set(node, name === undefined ? [...aliases] : [...aliases, name]);
+      aliases.length = 0;
+    }
+  });
+  return anchors;
+}
+
 /** Assign file-local GitHub names before the printed book omits its web contents. */
-export function indexDocument(tree, source, slugger, rawHtml) {
+export function indexDocument(tree, source, slugger, rawHtml, hidden) {
   const fileId = digest(source.file).slice(0, 12);
   const anchors = new Map();
   const aliases = [];
   const nodes = [];
   // GitHub allocates names before we remove the headings that appear only online.
   const names = new Map();
-  for (const node of tree.children) {
-    if (node.type === 'heading') names.set(node, slugger.slug(text(node, { includeHtml: false }).trim()));
-  }
-  removeWebParts(tree, source.file);
+  visit(tree, 'heading', (node) => {
+    names.set(node, slugger.slug(text(node, { includeHtml: false }).trim()));
+  });
+  tree.children = tree.children.filter((node) => !hidden.has(node));
   expandReferences(tree);
   for (const node of tree.children) {
-    if (rawHtml !== 'deny' && node.type === 'paragraph' && node.children[0]?.type === 'html') {
-      const raw = source.text.slice(node.position.start.offset, node.position.end.offset);
-      if (!raw.replace(manualAnchor, '').trim()) {
-        for (const match of raw.matchAll(manualAnchor)) aliases.push(match[2]);
-        continue;
-      }
+    const manual = manualNames(node, source, rawHtml);
+    if (manual) {
+      aliases.push(...manual);
+      continue;
     }
     if (node.type === 'heading') {
-      const name = names.get(node);
-      node.data = { ...node.data, bookSlug: `s-${fileId}-${name}` };
-      for (const key of [...aliases, name]) {
-        if (anchors.has(key)) throw new Error(`${source.file}:${node.position.start.line}: Duplicate anchor #${key}`);
-        anchors.set(key, node.data.bookSlug);
-      }
       aliases.length = 0;
     } else if (aliases.length && node.type !== 'html') {
       throw new Error(`${source.file}:${node.position.start.line}: Place #${aliases[0]} before a heading.`);
@@ -135,6 +180,14 @@ export function indexDocument(tree, source, slugger, rawHtml) {
   }
   // Do not append the next file's HTML preamble to the previous chapter.
   tree.children = nodes.slice(nodes.indexOf(first));
+  // A heading in a quote or list also has a printed target.
+  visit(tree, 'heading', (node) => {
+    node.data = { ...node.data, bookSlug: `s-${fileId}-${names.get(node)}` };
+    for (const key of source.webHeadings.get(node)) {
+      if (anchors.has(key)) throw new Error(`${source.file}:${node.position.start.line}: Duplicate anchor #${key}`);
+      anchors.set(key, node.data.bookSlug);
+    }
+  });
   return { ...source, anchors };
 }
 
@@ -161,14 +214,14 @@ export function resolveBookLink(href, ctx, line) {
   const ref = href.split(/[?#]/u, 1)[0];
   const local = !ref;
   const target = local ? { path: ctx.document.path, exists: true } : resolveContainedSource({
-    baseDirectory: ctx.sourceDir,
+    baseDirectory: ctx.sourceDir ?? dirname(ctx.document.path),
     projectRoot: ctx.projectRoot,
     reference: ref,
     label: `${location}: Link path`,
   });
   if (!target.exists) throw new Error(`${location}: Missing local link target ${ref}.`);
   const { path } = target;
-  const doc = ctx.documents.get(path);
+  const doc = ctx.documents?.get(path);
   if (!doc) {
     const file = portable(relative(ctx.repositoryRoot ?? realpathSync(ctx.projectRoot), path))
       .split('/').map(encodeURIComponent).join('/');
@@ -191,11 +244,6 @@ const blocks = new Set(['heading', 'paragraph', 'table', 'tableRow', 'code', 'ma
 /** The block ID is for this rendering. The content hash also survives line changes. */
 export function markSourceBlocks(root, source, records) {
   const fileId = digest(source.file).slice(0, 12);
-  const anchors = new Map();
-  for (const [name, section] of source.anchors ?? []) {
-    if (!anchors.has(section)) anchors.set(section, []);
-    anchors.get(section).push(name);
-  }
   let section;
   visit(root, (node) => {
     if (node.type === 'heading') section = node.data.hProperties.id;
@@ -212,7 +260,7 @@ export function markSourceBlocks(root, source, records) {
       id, section, file: source.file, line: start.line, endLine: end.line, kind: node.type, sha256: digest(raw),
       ...(node.data?.recording ? { recording: node.data.recording } : {}),
       ...(node.data?.noteLines ? { noteLines: node.data.noteLines } : {}),
-      ...(node.type === 'heading' ? { anchors: anchors.get(section) ?? [section] } : {}),
+      ...(node.type === 'heading' ? { anchors: source.webHeadings.get(node) } : {}),
     });
     node.data ??= {};
     node.data.sourceId = id;

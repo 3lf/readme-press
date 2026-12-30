@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { visit } from 'unist-util-visit';
@@ -83,9 +84,11 @@ function sourceCaption(marker, node, config, ctx, line) {
     projectRoot: directory, baseDirectory: directory, reference, label: 'Example file',
   });
   if (!exists || !statSync(path).isFile()) throw new Error(`Missing example file "${reference}".`);
-  const region = regionLines(readFileSync(path, 'utf8'), name);
+  const bytes = readFileSync(path);
+  ctx.exampleReads?.push({ path, sha256: createHash('sha256').update(bytes).digest('hex') });
+  const region = regionLines(bytes.toString('utf8'), name);
   const example = node.value.replace(/\r\n?/gu, '\n');
-  if (mode === 'exact' && region.text !== example) throw new Error('The example differs from the source.');
+  if (mode === 'exact' && region.text !== regionLines(example).text) throw new Error('The example differs from the source.');
   if (mode === 'excerpt' && !matchesExcerpt(region.text, example)) {
     throw new Error('The excerpt must match the source in order. Use ... on a separate line for a gap.');
   }

@@ -19,6 +19,9 @@ To specify parts, use the existing `structure` fields for the introduction, cont
 Links to that contents heading then open the PDF contents.
 The original single-file contract still requires `structure`.
 A string selects that contract, even for a book with one chapter.
+In single-file EPUB and mapped PDF output, links use the original GitHub heading names.
+For example, if the contents heading and two sections all say `Quiz`, use `#quiz-1` and `#quiz-2` for the sections.
+Headings in lists and quotes also count. A leading UTF-8 byte order mark stays in the file digest.
 
 To take the order from a list in a README, import the helper in a trusted config.
 
@@ -35,6 +38,12 @@ By default the README directory is the config directory and the project root.
 If they differ, pass `{ configRoot, projectRoot }` as the second argument.
 Use absolute paths or file URLs for these directories. The helper returns paths relative to the config.
 A change in the ordered input list invalidates an earlier build.
+
+The local manifest keeps the absolute path of the first input in `source`.
+For an array, `sources` lists all absolute paths in book order.
+To reproduce `sourceSha256`, read each file as UTF-8 and join the strings with two LF characters.
+Keep the original line endings and any initial byte order marks. Hash the resulting UTF-8 bytes with SHA-256.
+Do not publish this manifest. It contains local paths.
 
 ## Keep links and images local to each chapter
 
