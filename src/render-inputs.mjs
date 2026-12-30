@@ -65,6 +65,8 @@ function renderConfig(config, releaseVersion) {
   return {
     sources: config.sourcePaths,
     sourceMap: config.sourceMap,
+    math: config.math,
+    examples: config.examples,
     recompress: config.recompress,
     hooks: config.hooks && Object.fromEntries(Object.entries(config.hooks)
       .map(([key, value]) => [key, typeof value === 'function' ? value.toString() : value])),
@@ -226,7 +228,7 @@ export function addCoverRenderInputs(inputs, dependencies) {
 }
 
 export async function createRenderInputs(config, {
-  images = [], emoji = [], cover = [], mermaid = false, releaseVersion = null,
+  images = [], emoji = [], cover = [], content = [], mermaid = false, releaseVersion = null,
 } = {}) {
   const imagePaths = [...new Set(images.map((path) => resolve(path)))].sort();
   for (const path of imagePaths) assertContentFile(path, config.contentRoot);
@@ -237,9 +239,16 @@ export async function createRenderInputs(config, {
     return path;
   });
   const mmdcPath = config.mermaid.mmdcPath ?? resolveMermaidCli();
+  const contentPaths = [...new Set(content)].sort();
+  const mathRoot = config.math && dirname(require.resolve('katex/package.json'));
+  for (const path of contentPaths) {
+    const insideMath = mathRoot && resolve(path).startsWith(`${mathRoot}${sep}`);
+    assertContentFile(path, insideMath ? mathRoot : config.contentRoot);
+  }
   const files = [
     ...(config.sourcePaths ?? [config.sourcePath]),
     ...(config.hooks ? [config.configFile, ...config.hookInputs] : []),
+    ...contentPaths,
     config.theme.stylesheet,
     ...(config.cover.enabled ? [config.cover.file] : []),
     ...(mermaid ? [config.mermaid.configPath, config.mermaid.fontPath] : []),
@@ -257,7 +266,9 @@ export async function createRenderInputs(config, {
     node: process.versions.node,
     chrome: commandVersion(await puppeteer.executablePath(), ['--version']),
     qpdf: commandVersion('qpdf', ['--version']),
-    packages: Object.fromEntries(PACKAGES.map((name) => [name, installedPackageVersion(name)])),
+    packages: Object.fromEntries([
+      ...PACKAGES, ...(config.math ? ['katex', 'remark-math'] : []),
+    ].map((name) => [name, installedPackageVersion(name)])),
     ciMermaidConfig: Boolean(mermaid && process.env.CI && config.mermaid.puppeteerConfig),
   };
   const inputs = {
@@ -266,7 +277,7 @@ export async function createRenderInputs(config, {
     renderer,
     files: unique.map((path) => ({ path, sha256: sha256(readFileSync(path)) })),
     assets: {
-      images: imagePaths, emoji: [...new Set(emoji)].sort(), cover: [...new Set(cover)].sort(),
+      images: imagePaths, emoji: [...new Set(emoji)].sort(), cover: [...new Set(cover)].sort(), content: contentPaths,
     },
     cacheDir: config.mermaid.cacheDir,
   };

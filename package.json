@@ -35,6 +35,7 @@
     "docs/migration-0.3.md",
     "docs/programmatic-api.md",
     "docs/sources.md",
+    "docs/content.md",
     "docs/hooks.md",
     "examples/starter/",
     "src/",

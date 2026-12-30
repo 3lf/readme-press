@@ -3,6 +3,7 @@ import { readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer';
+import { checkMathWidths } from './content.mjs';
 import { createSecurityDefaults } from './defaults.mjs';
 import { invokeHook, prepareLayout } from './hooks.mjs';
 import { withRequestPolicy } from './network.mjs';
@@ -164,6 +165,7 @@ export async function renderPagedHtml({
   hooks,
   context,
   html,
+  math = false,
   sourceMap = false,
 }) {
   const documentRoot = dirname(htmlPath);
@@ -212,6 +214,7 @@ export async function renderPagedHtml({
         await invokeHook(hooks, 'afterLayout', { ...context, page });
         await page.evaluate(async () => { await document.fonts.ready; });
       }
+      if (math) await page.evaluate(checkMathWidths);
       const sizes = await pageSizeData(page);
       if (!sizes.length) throw new Error('Vivliostyle completed without producing any pages.');
       if (pageErrors.length) {

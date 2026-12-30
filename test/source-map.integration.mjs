@@ -17,8 +17,12 @@ test('real PDF maps a long table and detects two swapped destinations with equal
     source: ['a/README.md', 'b/README.md'],
     metadata: { title: 'A source map', author: 'A', edition: '1', language: 'en' },
     repository: { url: 'https://example.org/manual' },
+    math: true,
+    examples: { root: 'examples', ref: 'v1.0.0' },
   };
   for (const dir of ['a', 'b']) mkdirSync(join(root, dir));
+  mkdirSync(join(root, 'examples'));
+  writeFileSync(join(root, 'examples/sum.py'), '# region add\nprint(3 + 4)\n# endregion\n');
   writeFileSync(configFile, `export default ${JSON.stringify(settings)};`);
   writeFileSync(join(root, settings.source[0]), [
     '# Chapter one', '', '[Local](#quiz) or [remote](../b/README.md#quiz).', '', '## Quiz', '',
@@ -27,6 +31,8 @@ test('real PDF maps a long table and detects two swapped destinations with equal
   ].join('\n'));
   writeFileSync(join(root, settings.source[1]), [
     '# Chapter two', '', '## Quiz', '', '[Back](../a/README.md#quiz)', '',
+    'Inline $x + 2$.', '', '```math', '3 + 4 = 7', '```', '',
+    '<!-- src: sum.py#add -->', '```python', 'print(3 + 4)', '```',
   ].join('\n'));
   const config = { configFile, quality: 'high' };
   const manifest = await runBuild(config);
@@ -36,6 +42,8 @@ test('real PDF maps a long table and detects two swapped destinations with equal
   const mapPath = join(root, 'dist', output.sourceMap.file);
   const map = JSON.parse(readFileSync(mapPath, 'utf8'));
   assert.ok(!JSON.stringify(map).includes(root));
+  assert.ok(map.links.some((link) => link.target === 'https://example.org/manual/blob/v1.0.0/examples/sum.py#L2-L2'));
+  for (const line of [9, 14]) assert.ok(map.blocks.some((b) => b.file === settings.source[1] && b.line === line && b.pages.length));
   const source = await inspectSourceMap({ manifestPath, source: 'a/README.md' });
   const table = source.blocks.find((b) => b.kind === 'table');
   assert.ok(table.pages.length >= 2, JSON.stringify(table));
