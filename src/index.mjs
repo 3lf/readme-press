@@ -2,6 +2,8 @@ export { runBuild } from './build.mjs';
 export { defineConfig, loadConfig, validateConfig } from './config.mjs';
 export { ReadmePressError } from './errors.mjs';
 export { runDiff } from './diff.mjs';
+export { runGithub } from './github.mjs';
+export { runStudy } from './study.mjs';
 export { runQa } from './qa.mjs';
 export { runShowcase } from './showcase.mjs';
 export { sourcesFromToc } from './sources.mjs';

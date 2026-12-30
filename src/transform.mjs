@@ -292,7 +292,9 @@ function githubSlugChars(value) {
 export class GithubSlugger {
   constructor() { this.counts = new Map(); }
   slug(text) {
-    const base = githubSlugChars(text);
+    return this.nextName(githubSlugChars(text));
+  }
+  nextName(base) {
     // A literal "Intro 1" and a repeated "Intro" both request "intro-1".
     let name = base;
     let suffix = this.counts.get(base) ?? 0;

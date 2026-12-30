@@ -10,6 +10,7 @@ import type {
 } from './types.d.ts';
 
 export type * from './types.d.ts';
+export * from './authoring.js';
 export { defineConfig, loadConfig, validateConfig } from './config.js';
 
 export declare class ReadmePressError extends Error {
@@ -69,6 +70,8 @@ export declare function verifyRenderedPages(options: {
 export declare class GithubSlugger {
   /** Return a GitHub-compatible, document-unique heading slug. */
   slug(text: string): string;
+  /** Reserve a unique name for a normalized fragment. */
+  nextName(base: string): string;
 }
 /** Normalize a legacy anchor for loose matching. */
 export declare function looseAnchor(value: string): string;

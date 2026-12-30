@@ -15,6 +15,8 @@ Usage:
   readme-press build --config readme-press.config.mjs --quality normal|high|print|all [--release-version v1.0.0]
   readme-press qa --config readme-press.config.mjs --quality normal|high|print|all [--release-version v1.0.0] [--render-all]
   readme-press diff --from <manifest> --to <manifest> --out <directory> [--quality normal|high|print]
+  readme-press github --config <github.json> [--split path.md --out new-folder]
+  readme-press study --config <study.json> [--markdown]
   readme-press showcase --config <showcase.json> [--write]
   readme-press inspect [--manifest dist/manifest.json] [--quality normal|high|print] (--page N | --source path)
   readme-press pipeline --config readme-press.config.mjs --release-version v1.0.0 [--commit SHA] [--render-all]
@@ -87,6 +89,16 @@ export function parseCliArgs(args) {
       quality: values.quality,
       debug: Boolean(values.debug),
     };
+  }
+  if (command === 'github' || command === 'study') {
+    const { values } = parseOptions(rest, command === 'github'
+      ? { config: { type: 'string' }, split: { type: 'string' }, out: { type: 'string' } }
+      : { config: { type: 'string' }, markdown: { type: 'boolean' } });
+    if (values.help) return { command: 'help', debug: Boolean(values.debug) };
+    const options = { command, configFile: resolve(requiredOption(values, 'config')), debug: Boolean(values.debug) };
+    if (command === 'study') return { ...options, markdown: Boolean(values.markdown) };
+    if (values.split === undefined && values.out === undefined) return options;
+    return { ...options, split: requiredOption(values, 'split'), out: resolve(requiredOption(values, 'out')) };
   }
   if (command === 'showcase') {
     const { values } = parseOptions(rest, { config: { type: 'string' }, write: { type: 'boolean' } });
@@ -229,6 +241,17 @@ export async function runCli(args = process.argv.slice(2), output = console) {
   if (parsed.command === 'diff') {
     const { runDiff } = await import('./diff.mjs');
     output.log(JSON.stringify(await runDiff(parsed), null, 2));
+    return;
+  }
+  if (parsed.command === 'github' || parsed.command === 'study') {
+    const result = parsed.command === 'github'
+      ? await (await import('./github.mjs')).runGithub(parsed)
+      : await (await import('./study.mjs')).runStudy(parsed);
+    if (!(parsed.markdown && !result.ok)) output.log(parsed.markdown ? result.markdown : JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      const issue = result.diagnostics.find((item) => item.severity === 'error');
+      throw new ReadmePressError(`${issue.file}:${issue.line}: ${issue.message}`, { code: 'ERR_AUTHORING' });
+    }
     return;
   }
   if (parsed.command === 'showcase') {
