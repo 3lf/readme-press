@@ -34,6 +34,7 @@
     "docs/assets/",
     "docs/migration-0.3.md",
     "docs/programmatic-api.md",
+    "docs/sources.md",
     "docs/hooks.md",
     "examples/starter/",
     "src/",

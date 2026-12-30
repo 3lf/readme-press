@@ -128,10 +128,12 @@ export async function loadConfig(configFile = 'readme-press.config.mjs', cwd = p
   }
 
   const configRoot = dirname(absoluteConfig);
-  const sourcePath = resolveConfigFile(configRoot, raw.source, 'README.md');
+  const multi = Array.isArray(raw.source);
+  const sourcePaths = (multi ? raw.source : [raw.source ?? 'README.md']).map((file) => resolve(configRoot, file));
+  const [sourcePath] = sourcePaths;
   const contentRoot = raw.projectRoot
     ? resolveConfigFile(configRoot, raw.projectRoot)
-    : dirname(sourcePath);
+    : multi ? configRoot : dirname(sourcePath);
   if (!existsSync(contentRoot) || !statSync(contentRoot).isDirectory()) {
     throw new Error(`Configured projectRoot must be an existing directory: ${contentRoot}`);
   }
@@ -179,6 +181,8 @@ export async function loadConfig(configFile = 'readme-press.config.mjs', cwd = p
     packageRoot: PACKAGE_ROOT,
     validationDiagnostics: validation.diagnostics,
     sourcePath,
+    sourcePaths,
+    sourceMap: raw.sourceMap ?? multi,
     hookInputs,
     outputDir: resolveConfigFile(configRoot, raw.outputDir, 'dist'),
     themeRoot,
@@ -222,7 +226,7 @@ export async function loadConfig(configFile = 'readme-press.config.mjs', cwd = p
       heightCm: raw.page?.heightCm ?? 24,
       coverDpi: raw.page?.coverDpi ?? 300,
     },
-    structure: required(raw.structure, 'structure'),
+    structure: raw.structure,
     toc: raw.toc ?? {},
     outputs,
     footer: raw.footer === false ? null : {
@@ -331,7 +335,7 @@ export async function loadConfig(configFile = 'readme-press.config.mjs', cwd = p
   }
 
   for (const [label, path] of [
-    ['source', config.sourcePath],
+    ...sourcePaths.map((file) => ['source', file]),
     ['theme stylesheet', config.theme.stylesheet],
     ['cover', config.cover.file],
   ]) {
