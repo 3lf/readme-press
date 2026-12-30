@@ -4,6 +4,8 @@ import {
   loadConfig,
   normalizeReleaseVersion,
   runBuild,
+  runGithub,
+  runStudy,
   runQa,
   selectBook,
   sourcesFromToc,
@@ -150,4 +152,9 @@ void runBuild({ quality: 'ultra' });
 
 void consume;
 void consumeQa;
+void runGithub({ configFile: 'audit.json' }).then((report) => report.diagnostics.map((issue) => issue.line));
+void runGithub({ configFile: 'audit.json', split: 'a.md', out: 'staged' });
+// @ts-expect-error A split must have an output directory.
+void runGithub({ configFile: 'audit.json', split: 'a.md' });
+void runStudy({ configFile: 'study.json' }).then((report) => report.terms.map((entry) => entry.example.href));
 void consumeTransform;
