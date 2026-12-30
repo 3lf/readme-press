@@ -5,8 +5,10 @@ import {
   normalizeReleaseVersion,
   runBuild,
   runGithub,
+  runLocate,
   runStudy,
   runQa,
+  runProof,
   selectBook,
   sourcesFromToc,
   transformReadme,
@@ -152,6 +154,14 @@ void runBuild({ quality: 'ultra' });
 
 void consume;
 void consumeQa;
+void runLocate({ manifestPath: 'dist/manifest.json', printedPage: '۳' })
+  .then(({ locations }) => locations.map((location) => location.sourceUrl));
+// @ts-expect-error A source needs a line or a heading anchor.
+void runLocate({ manifestPath: 'dist/manifest.json', source: 'guide.md' });
+void runProof({ manifestPath: 'dist/manifest.json', checks: 'text', pdfium: true })
+  .then((result) => result.findings.map(({ page, line }) => [page, line]));
+// @ts-expect-error Select a single PDF for a proof.
+void runProof({ manifestPath: 'dist/manifest.json', quality: 'all' });
 void runGithub({ configFile: 'audit.json' }).then((report) => report.diagnostics.map((issue) => issue.line));
 void runGithub({ configFile: 'audit.json', split: 'a.md', out: 'staged' });
 // @ts-expect-error A split must have an output directory.

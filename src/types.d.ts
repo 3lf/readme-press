@@ -38,6 +38,7 @@ export interface PageBox {
 }
 
 export interface SourceBlock {
+  anchors?: string[];
   id: string;
   section: string;
   file: string;
@@ -49,12 +50,16 @@ export interface SourceBlock {
 
 export interface BookSourceMap {
   version: 1;
+  coverPages?: number;
+  pageLabels?: string[];
+  editionSha256?: string;
+  repositoryPrefix?: string;
   sourceCommit: string | null;
   releaseVersion: string | null;
   pdfSha256: string;
   pageCount: number;
   blocks: Array<SourceBlock & { pages: number[]; boxes: PageBox[] }>;
-  links: Array<PageBox & { target: string; destinationPage?: number; file?: string; line?: number }>;
+  links: Array<PageBox & { target: string; destinationPage?: number; file?: string; line?: number; footer?: boolean; uri?: string }>;
 }
 
 export interface NetworkPolicy {
@@ -86,6 +91,10 @@ export type ReadmePressConfig = ConfigOptions & BookSource;
 interface ConfigOptions {
   $schema?: string;
   sourceMap?: boolean;
+  /** Include private text and geometry for local proof checks. Enables sourceMap. */
+  proof?: boolean;
+  /** Add localized PDF page labels and enable the source map. */
+  pageLabels?: boolean;
   math?: boolean;
   examples?: { root: string; ref?: string };
   hooks?: BuildHooks;
@@ -128,6 +137,8 @@ interface ConfigOptions {
   toc?: { maxDepth?: number; chapterOnly?: string[] };
   outputs?: { normal?: string; print?: string; high?: string };
   footer?: false | {
+    /** Make the footer text a link to repository.url. */
+    link?: boolean;
     text?: string;
     size?: number;
     y?: number;
@@ -198,6 +209,7 @@ interface LoadedOptions extends Omit<ConfigOptions, 'theme' | 'page' | 'footer' 
   };
   page: { widthCm: number; heightCm: number; coverDpi: number };
   footer: null | {
+    link?: boolean;
     text: string;
     size: number;
     y: number;

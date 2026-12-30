@@ -17,8 +17,10 @@ Usage:
   readme-press diff --from <manifest> --to <manifest> --out <directory> [--quality normal|high|print]
   readme-press github --config <github.json> [--split path.md --out new-folder]
   readme-press study --config <study.json> [--markdown]
+  readme-press proof --manifest <manifest> [--quality normal|high|print] [--checks all|text|layout] [--pdfium] [--out new-folder [--crops] [--compare <manifest>]]
   readme-press showcase --config <showcase.json> [--write]
   readme-press inspect [--manifest dist/manifest.json] [--quality normal|high|print] (--page N | --source path)
+  readme-press locate --manifest <manifest> [--quality normal|high|print] [--page N | --printed-page N | --source path (--line N | --anchor id)] [--edition text] [--commit SHA] [--release-version tag]
   readme-press pipeline --config readme-press.config.mjs --release-version v1.0.0 [--commit SHA] [--render-all]
   readme-press release validate v1.0.0
   readme-press release prepare --config readme-press.config.mjs --version v1.0.0 [--commit SHA]
@@ -72,6 +74,50 @@ export function parseCliArgs(args) {
   }
 
   const [command, ...rest] = args;
+  if (command === 'locate') {
+    const { values } = parseOptions(rest, Object.fromEntries([
+      'manifest', 'quality', 'page', 'printed-page', 'source', 'line', 'anchor', 'commit', 'edition', 'release-version',
+    ].map((name) => [name, { type: 'string' }])));
+    if (values.help) return { command: 'help', debug: Boolean(values.debug) };
+    for (const key of Object.keys(values)) if (values[key] === '') throw usageError(`Missing value for --${key}.`);
+    if (values.quality && !['normal', 'print', 'high'].includes(values.quality)) throw usageError('Select one quality.');
+    if ([values.page, values['printed-page'], values.source].filter(Boolean).length > 1
+      || [values.line, values.anchor].filter(Boolean).length !== Number(Boolean(values.source))) {
+      throw usageError('Select one page or one source with a line or an anchor.');
+    }
+    for (const name of ['page', 'line']) {
+      if (values[name] && (!/^[1-9]\d*$/u.test(values[name]) || !Number.isSafeInteger(Number(values[name])))) {
+        throw usageError(`Use a positive integer for --${name}.`);
+      }
+    }
+    return {
+      command, manifestPath: resolve(requiredOption(values, 'manifest')), quality: values.quality,
+      page: values.page && Number(values.page), printedPage: values['printed-page'],
+      source: values.source, line: values.line && Number(values.line), anchor: values.anchor,
+      sourceCommit: values.commit, edition: values.edition, releaseVersion: values['release-version'],
+      debug: Boolean(values.debug),
+    };
+  }
+  if (command === 'proof') {
+    const { values } = parseOptions(rest, {
+      manifest: { type: 'string' }, quality: { type: 'string' }, checks: { type: 'string' },
+      pdfium: { type: 'boolean' }, out: { type: 'string' }, crops: { type: 'boolean' }, compare: { type: 'string' },
+    });
+    if (values.help) return { command: 'help', debug: Boolean(values.debug) };
+    if (values.quality !== undefined && !['normal', 'print', 'high'].includes(values.quality)) {
+      throw usageError('Select one quality for proof checks.');
+    }
+    if (!['text', 'layout', 'all'].includes(values.checks ?? 'all')) throw usageError('Select text, layout or all.');
+    if (values.pdfium && values.checks === 'layout') throw usageError('Select text or all for --pdfium.');
+    if (values.crops || values.compare !== undefined) requiredOption(values, 'out');
+    return {
+      command, manifestPath: resolve(requiredOption(values, 'manifest')),
+      quality: values.quality, checks: values.checks ?? 'all',
+      out: values.out === undefined ? undefined : resolve(requiredOption(values, 'out')),
+      compare: values.compare === undefined ? undefined : resolve(requiredOption(values, 'compare')),
+      crops: Boolean(values.crops), pdfium: Boolean(values.pdfium), debug: Boolean(values.debug),
+    };
+  }
   if (command === 'diff') {
     const { values } = parseOptions(rest, {
       from: { type: 'string' }, to: { type: 'string' },
@@ -229,6 +275,18 @@ export function parseCliArgs(args) {
 /** Execute a parsed README Press CLI command. */
 export async function runCli(args = process.argv.slice(2), output = console) {
   const parsed = parseCliArgs(args);
+  if (parsed.command === 'locate') {
+    const { runLocate } = await import('./navigation.mjs');
+    output.log(JSON.stringify(await runLocate(parsed), null, 2));
+    return;
+  }
+  if (parsed.command === 'proof') {
+    const { runProof } = await import('./proof.mjs');
+    const result = await runProof(parsed);
+    output.log(JSON.stringify(result, null, 2));
+    if (!result.ok) throw new ReadmePressError('Review the PDF proof report.', { code: 'ERR_PROOF' });
+    return;
+  }
   if (parsed.command === 'help') {
     output.log(usage());
     return;

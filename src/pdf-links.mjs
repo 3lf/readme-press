@@ -65,7 +65,7 @@ function expectedBoxes(sourceLinks, layout, coverPages) {
   const targets = new Map(layout.targets.map((item) => [item.name, item]));
   const missing = new Set(sourceLinks.keys());
   const pages = new Map();
-  for (const [anchor, { index, href, rects }] of layout.links.entries()) {
+  for (const [anchor, { index, href, rects, footer }] of layout.links.entries()) {
     const source = index === undefined ? null : sourceLinks[Number(index)];
     if (source) missing.delete(Number(index));
     const dest = href.startsWith('#') ? targets.get(href.slice(1)) : null;
@@ -75,7 +75,7 @@ function expectedBoxes(sourceLinks, layout, coverPages) {
       const intent = source.target.startsWith('#') ? decodeURIComponent(source.target) : uri(source.target);
       if (target !== intent) throw new Error(`${label(source)}: Expected link to ${intent}, got ${target}.`);
     }
-    const link = { ...source, anchor, target, dest, matched: false };
+    const link = { ...source, anchor, target, dest, matched: false, ...(footer ? { footer: true } : {}) };
     for (const rect of rects) {
       const page = rect.page + coverPages;
       if (!pages.has(page)) pages.set(page, []);
@@ -92,6 +92,14 @@ function expectedBoxes(sourceLinks, layout, coverPages) {
 function matchArea(annotation, candidates) {
   let best, largest = 0;
   for (const box of candidates) {
+    if (box.link.footer) {
+      // Footer links have a single exact annotation. A URL match alone is insufficient.
+      if (['x', 'y', 'width', 'height'].every((field) => Math.abs(annotation[field] - box[field]) < 0.01)) {
+        if (box.link.matched) throw new Error('Duplicate footer link on page ' + annotation.page + '.');
+        return box.link;
+      }
+      continue;
+    }
     const width = Math.min(box.x + box.width, annotation.x + annotation.width) - Math.max(box.x, annotation.x);
     const height = Math.min(box.y + box.height, annotation.y + annotation.height) - Math.max(box.y, annotation.y);
     if (width > 0 && height > 0 && width * height > largest) {

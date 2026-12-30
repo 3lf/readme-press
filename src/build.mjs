@@ -43,6 +43,7 @@ import { addCoverRenderInputs, createRenderInputs } from './render-inputs.mjs';
 import { assertContainedOutputSink } from './paths.mjs';
 import { normalizeReleaseVersion } from './release.mjs';
 import { writeSourceMap } from './source-map.mjs';
+import { addPageLabels, linkFooter, pageLabels } from './navigation-pdf.mjs';
 import { readSources } from './sources.mjs';
 import { buildDocument } from './template.mjs';
 import { transformReadme } from './transform.mjs';
@@ -241,14 +242,14 @@ async function writeRepositoryQr(outputDir, repositoryUrl, color = { dark: '#123
   return { asset, url: repositoryUrl, errorCorrectionLevel: 'Q' };
 }
 
-function stampFooters(doc, footer, hasCover) {
+function stampFooters(doc, footer, hasCover, repositoryUrl, layout) {
   if (!footer) return null;
   const font = doc.embedStandardFont(StandardFonts.Courier);
   const textWidth = font.widthOfTextAtSize(footer.text, footer.size);
   const pages = doc.getPages();
   const targetPages = hasCover ? pages.slice(1) : pages;
   const [red, green, blue] = footer.color;
-  for (const page of targetPages) {
+  for (const [index, page] of targetPages.entries()) {
     const { width } = page.getSize();
     page.pushOperators(beginMarkedContent(PDFName.of('Artifact')));
     page.drawText(footer.text, {
@@ -260,6 +261,7 @@ function stampFooters(doc, footer, hasCover) {
       opacity: footer.opacity,
     });
     page.pushOperators(endMarkedContent());
+    if (footer.link) linkFooter(doc, page, index, footer, textWidth, repositoryUrl, layout);
   }
   return {
     ...footer,
@@ -298,7 +300,8 @@ async function finalizePdf(
   bodyDoc.setLanguage(config.metadata.language);
   bodyDoc.setCreator(config.metadata.creator);
 
-  const repositoryFooter = stampFooters(bodyDoc, config.footer, Boolean(coverPdf));
+  const repositoryFooter = stampFooters(bodyDoc, config.footer, Boolean(coverPdf), config.repository.url, renderData.sourceMap);
+  if (config.pageLabels) addPageLabels(bodyDoc, pageLabels(bodyDoc.getPageCount(), coverPdf ? 1 : 0, config.metadata));
   const normalizedDestinations = normalizeDestinationNames(bodyDoc);
   const pageCount = bodyDoc.getPageCount();
   await invokeHook(config.hooks, 'beforePdfSave', { ...context, document: bodyDoc });
@@ -506,6 +509,7 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
       html,
       math: config.math,
       sourceMap: config.sourceMap,
+      proof: config.proof,
     });
     assertContainedOutputSink(outputDir, outputPath, { label: `outputs.${requested}` });
     mkdirSync(dirname(outputPath), { recursive: true });
@@ -529,7 +533,7 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
     };
     if (config.sourceMap) {
       outputs[requested].sourceMap = await writeSourceMap({
-        ...context, config, result, renderData, pdfPath: outputPath,
+        ...context, config, result, renderData, pdfPath: outputPath, html, sourceSha256,
         coverPages: coverPdfs.has(requested) ? 1 : 0, sourceCommit: commit,
       });
     }

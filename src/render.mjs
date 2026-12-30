@@ -167,6 +167,7 @@ export async function renderPagedHtml({
   html,
   math = false,
   sourceMap = false,
+  proof = false,
 }) {
   const documentRoot = dirname(htmlPath);
   return runRendererLifecycle({
@@ -224,7 +225,7 @@ export async function renderPagedHtml({
         throw new Error(`Network policy blocked request: ${requests.blocked.join(', ')}`);
       }
 
-      const mapping = sourceMap ? await captureSourceMap(page) : undefined;
+      const mapping = sourceMap ? await captureSourceMap(page, proof) : undefined;
       const pdf = await page.pdf({
         margin: { top: 0, right: 0, bottom: 0, left: 0 },
         preferCSSPageSize: true,

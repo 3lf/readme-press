@@ -191,6 +191,11 @@ const blocks = new Set(['heading', 'paragraph', 'table', 'tableRow', 'code', 'ma
 /** The block ID is for this rendering. The content hash also survives line changes. */
 export function markSourceBlocks(root, source, records) {
   const fileId = digest(source.file).slice(0, 12);
+  const anchors = new Map();
+  for (const [name, section] of source.anchors ?? []) {
+    if (!anchors.has(section)) anchors.set(section, []);
+    anchors.get(section).push(name);
+  }
   let section;
   visit(root, (node) => {
     if (node.type === 'heading') section = node.data.hProperties.id;
@@ -205,6 +210,7 @@ export function markSourceBlocks(root, source, records) {
     const raw = source.text.slice(start.offset, end.offset);
     records.push({
       id, section, file: source.file, line: start.line, endLine: end.line, kind: node.type, sha256: digest(raw),
+      ...(node.type === 'heading' ? { anchors: anchors.get(section) ?? [section] } : {}),
     });
     node.data ??= {};
     node.data.sourceId = id;

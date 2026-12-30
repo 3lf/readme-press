@@ -68,6 +68,8 @@ function renderConfig(config, releaseVersion) {
     contentRoot: config.contentRoot,
     repositoryRoot: config.repositoryRoot ?? config.contentRoot,
     sourceMap: config.sourceMap,
+    ...(config.proof ? { proof: true } : {}),
+    ...(config.pageLabels ? { pageLabels: true } : {}),
     math: config.math,
     examples: config.examples,
     recompress: config.recompress,

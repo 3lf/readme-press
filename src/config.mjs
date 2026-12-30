@@ -192,7 +192,7 @@ export async function loadConfig(configFile = 'readme-press.config.mjs', cwd = p
     validationDiagnostics: validation.diagnostics,
     sourcePath,
     sourcePaths,
-    sourceMap: raw.sourceMap ?? multi,
+    sourceMap: raw.sourceMap ?? Boolean(multi || raw.proof || raw.pageLabels || raw.footer?.link),
     hookInputs,
     outputDir: resolveConfigFile(configRoot, raw.outputDir, 'dist'),
     themeRoot,
@@ -240,6 +240,7 @@ export async function loadConfig(configFile = 'readme-press.config.mjs', cwd = p
     toc: raw.toc ?? {},
     outputs,
     footer: raw.footer === false ? null : {
+      ...(raw.footer?.link ? { link: true } : {}),
       text: raw.footer?.text ?? repositoryDisplay,
       size: raw.footer?.size ?? 5.4,
       y: raw.footer?.y ?? 17.5,

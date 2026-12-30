@@ -44,6 +44,7 @@ const outputsSchema = z.object({
   normal: z.string().optional(), print: z.string().optional(), high: z.string().optional(),
 }).passthrough();
 const footerSchema = z.object({
+  link: z.boolean().optional(),
   text: z.string().optional(), size: z.number().positive().optional(), y: z.number().optional(),
   opacity: z.number().min(0).max(1).optional(),
   color: z.tuple([z.number(), z.number(), z.number()]).optional(),
@@ -115,6 +116,8 @@ const examplesSchema = z.object({
 const rawConfigSchema = z.object({
   $schema: z.string().optional(), outputDir: z.string().optional(),
   source: z.union([sourceSchema, z.array(sourceSchema).min(1)]).optional(),
+  proof: z.boolean().optional(),
+  pageLabels: z.boolean().optional(),
   sourceMap: z.boolean().optional(), math: z.boolean().optional(), examples: examplesSchema.optional(),
   hooks: hooksSchema.optional(), renderTimeoutMs: z.number().int().positive().max(2_147_483_647).optional(),
   recompress: z.boolean().optional(),
@@ -127,6 +130,10 @@ const rawConfigSchema = z.object({
   qa: extensionSchema.optional(), release: extensionSchema.optional(),
 }).passthrough().refine((config) => Array.isArray(config.source) || config.structure, {
   path: ['structure'], message: 'A single Markdown file requires a book structure.',
+}).refine((config) => !config.proof || config.sourceMap !== false, {
+  path: ['proof'], message: 'Proof checks require a source map.',
+}).refine((config) => !(config.pageLabels || config.footer?.link) || config.sourceMap !== false, {
+  path: ['sourceMap'], message: 'Page labels and footer links require a source map.',
 });
 
 const CORE_SCHEMAS = new Map([
