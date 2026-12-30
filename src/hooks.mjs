@@ -24,6 +24,12 @@ export async function prepareLayout({ browser, base, sourceUrl, htmlPath, html, 
   const edited = await withRequestPolicy(page, { mode: 'deny' }, { allowedOrigins: [base] }, async () => {
     const response = await page.goto(sourceUrl, { waitUntil: 'load', timeout });
     if (!response?.ok()) throw new Error('Cannot open the source document for beforeLayout.');
+    // Force layout first so the browser requests the fonts that the text needs.
+    await page.waitForFunction(async () => {
+      document.documentElement.getBoundingClientRect();
+      await document.fonts.ready;
+      return true;
+    }, { timeout });
     const result = await invokeHook(hooks, 'beforeLayout', { ...context, page, html });
     if (result === undefined) return page.content();
     if (typeof result !== 'string' || !result.trim()) {

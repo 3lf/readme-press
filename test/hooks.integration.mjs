@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import puppeteer from 'puppeteer';
 import { runBuild } from '../src/build.mjs';
+import { prepareLayout } from '../src/hooks.mjs';
 import { runQa } from '../src/qa.mjs';
 
 const config = {
@@ -97,4 +100,44 @@ test('each run owns its page and document, and a failed hook leaves prior artifa
     assert.deepEqual(output('manifest.json'), lastManifest);
     assert.deepEqual(output('book.pdf'), lastPdf);
   }
+});
+
+test('beforeLayout waits for the fonts in use and respects the render timeout', { timeout: 30_000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'press-fonts-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const htmlPath = join(root, 'book.html');
+  const font = readFileSync(new URL('../themes/lapis-rtl/fonts/JetBrainsMono-Regular.woff2', import.meta.url));
+  const requests = [];
+  const server = createServer(({ url }, response) => {
+    if (url.endsWith('.woff2')) {
+      requests.push(url);
+      // Keep the stalled font pending until the renderer closes the page.
+      if (url === '/slow.woff2') setTimeout(() => response.end(font), 350);
+      return;
+    }
+    if (!['/slow', '/stall'].includes(url)) return response.writeHead(404).end();
+    response.writeHead(200, { 'Content-Type': 'text/html' }).end(`
+      <style>
+        @font-face { font-family: Book; src: url(${url}.woff2); }
+        @font-face { font-family: Unused; src: url(/unused.woff2); }
+      </style>
+      <body onload="document.body.style.fontFamily = 'Book'">Measure this line.</body>`);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await puppeteer.launch({ args: process.env.CI ? ['--no-sandbox'] : [] });
+  t.after(() => browser.close());
+  const run = (path, timeout, beforeLayout) => prepareLayout({
+    browser, base, sourceUrl: base + path, htmlPath, timeout, hooks: { beforeLayout },
+  });
+  let ready;
+  await run('/slow', 10_000, async ({ page }) => {
+    ready = await page.evaluate(() => document.fonts.check('16px Book'));
+    return 'First layout';
+  });
+  assert.equal(ready, true);
+  await assert.rejects(run('/stall', 2_000, () => 'Premature layout'), { name: 'TimeoutError' });
+  assert.deepEqual(requests, ['/slow.woff2', '/stall.woff2']);
+  assert.equal(readFileSync(htmlPath, 'utf8'), 'First layout');
 });

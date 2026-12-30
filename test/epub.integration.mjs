@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { unzipSync } from 'fflate';
+import puppeteer from 'puppeteer';
+import { stylesheet } from '../src/epub-style.mjs';
 import { runBuild } from '../src/build.mjs';
 import { runEpub } from '../src/epub.mjs';
 
@@ -47,4 +49,25 @@ test('EPUB links to confirmed PDF page starts and rejects a stale reference', as
   appendFileSync(join(dir, 'dist', manifest.outputs.normal.pdf), 'changed');
   await assert.rejects(runEpub(next), /reference PDF changed/u);
   assert.equal(existsSync(next.out), false);
+});
+
+test('EPUB covers keep their proportions when a reader starts with a short frame', async (t) => {
+  const browser = await puppeteer.launch({ args: process.env.CI ? ['--no-sandbox'] : [] });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const art = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600"></svg>';
+  await page.setContent(`<!doctype html><style>${stylesheet}</style>
+    <body class="cover"><img src="data:image/svg+xml,${encodeURIComponent(art)}" alt="Cover"></body>`);
+  for (const width of [390, 1280]) {
+    // A reader in scroll mode measures the content before it sets the frame height.
+    await page.setViewport({ width, height: 30 });
+    const [w, h] = await page.evaluate(async () => {
+      const image = document.images[0];
+      await image.decode();
+      return [image.width, image.height];
+    });
+    assert.ok(w >= 300 && w <= width, `Cover width ${w} at ${width}px`);
+    assert.ok(h <= 780);
+    assert.ok(Math.abs(w - 0.75 * h) <= 1);
+  }
 });
