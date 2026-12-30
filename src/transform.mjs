@@ -560,6 +560,16 @@ async function renderCodeBlocks(root, ctx) {
         type: 'html',
         value: `<figure class="diagram${tall}"><img src="assets/diagrams/${d.file}" data-readme-press-generated width="${d.width}" height="${d.height}" alt="${escapeHtmlAttribute(ctx.labels?.diagramAlt || 'Diagram')}"></figure>`,
       };
+    } else if (ctx.epub) {
+      // A reader can copy the original indentation, including blank lines.
+      const prose = !lang || lang === 'prompt' || lang === 'text';
+      const dir = prose ? analyzeBidiText(node.value, {
+        context: 'text-fence', documentDirection: ctx.documentDirection,
+      }).direction : 'ltr';
+      parent.children[index] = {
+        type: 'html',
+        value: `<pre dir="${dir}"><code dir="${dir}">${escapeHtmlText(node.value)}</code></pre>`,
+      };
     } else if (['python', 'bash', 'json', 'js', 'javascript', 'yaml'].includes(lang)) {
       const html = await highlight(node.value, lang);
       // long listings must be allowed to fragment across pages
@@ -748,9 +758,10 @@ function hastPasses(tree, ctx, footnotes) {
     if (footnoteLink && footnotes?.has(href)) return;
     if (ctx.expectedLinks && href.startsWith('//')) {
       node.properties.href = new URL(href, ctx.repository.url).href;
-    } else if (ctx.documents) {
+    } else if (ctx.documents || (ctx.epub && !href.startsWith('#'))) {
       const line = node.properties?.dataRpLine ?? node.position?.start?.line;
-      node.properties.href = resolveBookLink(href, ctx, line);
+      const context = ctx.documents ? ctx : { ...ctx, documents: new Map() };
+      node.properties.href = resolveBookLink(href, context, line);
     } else if (typeof href === 'string' && ['CONTRIBUTING.md', './CONTRIBUTING.md'].includes(href)) {
       node.properties.href = `${ctx.repository.url}/blob/${ctx.repository.branch}/CONTRIBUTING.md`;
     } else if (typeof href === 'string' && ['LICENSE', './LICENSE'].includes(href)) {
@@ -839,9 +850,11 @@ function hastPasses(tree, ctx, footnotes) {
     if (node.tagName === 'code') {
       const cls = node.properties.className;
       const inShiki = Array.isArray(cls) && cls.some((c) => String(c).startsWith('shiki'));
-      if (!inShiki) node.properties.dir = 'ltr';
+      if (!inShiki && !(ctx.epub && node.properties.dir)) node.properties.dir = 'ltr';
     }
   });
+
+  if (ctx.epub) return; // Keep Unicode emoji in reflowable text.
 
   // 5) emoji in text → local twemoji SVG imgs (skip code/pre/svg subtrees)
   const SKIP_TAGS = new Set(['pre', 'code', 'svg', 'style', 'script']);
@@ -1103,6 +1116,12 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     const hast = await processor.run(elements);
     registerRawHtmlImages(hast, ctx);
     hastPasses(hast, ctx, footnotes);
+    if (ctx.epub) {
+      // Keep the semantic nodes. The PDF branch serializes three image variants.
+      const heading = ctx.headings.find((h) => h.slug === chapter.nodes[0].data.hProperties.id);
+      rendered.push({ tree: hast, title: heading.text, slug: heading.slug, subheadings, file: source.file });
+      continue;
+    }
     // pull the h1 out — the chapter opener renders it
     let title = '';
     let titleSlug = null;

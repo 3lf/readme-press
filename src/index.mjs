@@ -2,6 +2,7 @@ export { runBuild } from './build.mjs';
 export { defineConfig, loadConfig, validateConfig } from './config.mjs';
 export { ReadmePressError } from './errors.mjs';
 export { runDiff } from './diff.mjs';
+export { runEpub } from './epub.mjs';
 export { runGithub } from './github.mjs';
 export { runStudy } from './study.mjs';
 export { runQa } from './qa.mjs';

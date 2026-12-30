@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { unzipSync } from 'fflate';
+import { parseCliArgs, runCli } from '../src/cli.mjs';
+import { runEpub } from '../src/epub.mjs';
+
+function book(t, markdown, options = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'press-epub-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const configFile = join(dir, 'book.mjs');
+  const source = Object.keys(markdown);
+  for (const [name, body] of Object.entries(markdown)) writeFileSync(join(dir, name), body);
+  const config = {
+    source, metadata: { title: 'مثال & آزمایش', author: 'نویسنده', edition: '۱', language: 'fa' },
+    repository: { url: 'https://example.org/book' }, ...options,
+  };
+  writeFileSync(configFile, `export default ${JSON.stringify(config)};`);
+  return { configFile, out: join(dir, 'book.epub'), dir };
+}
+
+function open(file) {
+  const bytes = readFileSync(file);
+  assert.equal(bytes.readUInt32LE(), 0x04034b50);
+  assert.equal(bytes.readUInt16LE(8), 0); // The first entry is uncompressed.
+  assert.equal(bytes.readUInt16LE(28), 0); // No extra field.
+  assert.equal(bytes.subarray(30, 58).toString(), 'mimetypeapplication/epub+zip');
+  const entries = unzipSync(bytes);
+  const xml = (name) => Buffer.from(entries['EPUB/' + name]).toString();
+  const links = [];
+  for (const name of Object.keys(entries).filter((f) => f.endsWith('.xhtml'))) {
+    const doc = Buffer.from(entries[name]).toString();
+    for (const [, href] of doc.matchAll(/(?:href|src)="([^"]+)"/gu)) {
+      if (/^(?:https?:|mailto:)/u.test(href)) continue;
+      const [target, id] = href.split('#');
+      assert.ok(entries['EPUB/' + target], href);
+      if (id) assert.ok(xml(target).includes(` id="${id}"`), href);
+      links.push(href);
+    }
+  }
+  return { xml, links };
+}
+
+test('EPUB uses a deterministic archive, local images, RTL chapters and distinct footnote returns', async (t) => {
+  const options = book(t, {
+    'a.md': '# یک\n\n[دو](b.md#second) متن[^x] باز[^x] آخر[^x-2].\n\n[^x]: اول\n\n[^x-2]: دوم',
+    'b.md': '# دو\n\n<a id="second"></a>\n\n## مثال\n\n![شکل](chart.svg)\n\n```python\nif a < b:\n    run()\n```',
+  });
+  writeFileSync(join(options.dir, 'chart.svg'), '<svg width="5" height="8" xmlns="http://www.w3.org/2000/svg"><rect width="5" height="8"/></svg>');
+  const result = await runEpub({ ...options, cover: 'chart.svg', fonts: true });
+  const second = await runEpub({ ...options, cover: 'chart.svg', fonts: true, out: join(options.dir, 'copy.epub') });
+  assert.equal(result.sha256, second.sha256);
+  assert.equal(result.chapters, 2);
+  assert.equal(result.assets, 1);
+  assert.equal(result.file, 'book.epub');
+  assert.ok(!JSON.stringify(result).includes(options.dir));
+  const { xml, links } = open(options.out);
+  assert.match(xml('book.opf'), /page-progression-direction="rtl"/u);
+  assert.match(xml('book.opf'), /properties="cover-image"/u);
+  assert.match(xml('book.opf'), /font\/woff2/u);
+  assert.match(xml('fonts.xhtml'), /SIL OPEN FONT LICENSE/iu);
+  assert.match(xml('title.xhtml'), /مثال &amp; آزمایش/u);
+  assert.ok(links.some((href) => href.startsWith('chapter-2.xhtml#')));
+  const chapter = xml('chapter-1.xhtml');
+  assert.equal((chapter.match(/epub:type="noteref"/gu) ?? []).length, 3);
+  assert.equal((chapter.match(/role="doc-backlink"/gu) ?? []).length, 3);
+  assert.equal((chapter.match(/epub:type="footnote"/gu) ?? []).length, 2);
+  assert.match(xml('chapter-2.xhtml'), /<code dir="ltr">if a &lt; b:\n    run\(\)<\/code>/u);
+  assert.match(xml('chapter-2.xhtml'), /<img src="images\/[0-9a-f]+\.png" alt="شکل"/u);
+  await assert.rejects(runEpub(options), /already exists/u);
+  assert.deepEqual(readFileSync(options.out), readFileSync(join(options.dir, 'copy.epub')));
+});
+
+test('EPUB CLI exports local MathML and reports errors before publication', async (t) => {
+  const o = book(t, { 'math.md': '# Math\n\n$`p_{\\max}`$\n\n```math\n\\frac{a}{b}\n```' }, { math: true });
+  const args = ['epub', '--config', o.configFile, '--out', o.out, '--release-version', 'v1.2.3'];
+  assert.equal(parseCliArgs(args).math, 'mathml');
+  const logs = [];
+  await runCli(args, { log(value) { logs.push(JSON.parse(value)); } });
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].releaseVersion, 'v1.2.3');
+  const { xml } = open(o.out);
+  assert.match(xml('book.opf'), /properties="mathml"/u);
+  assert.match(xml('chapter-1.xhtml'), /<mfrac>/u);
+  assert.match(xml('chapter-1.xhtml'), /<msub><mi>p<\/mi><mrow>/u);
+  assert.doesNotMatch(xml('chapter-1.xhtml'), /<script|<style/iu);
+});
+
+test('EPUB keeps relative links for a single source on the requested revision', async (t) => {
+  const o = book(t, {
+    'guide.md': '# Intro\n\n# Contents\n\n# Start\n\n[Data](values.txt)',
+  }, {
+    source: 'guide.md', metadata: { title: 'Guide', language: 'en', author: 'Lee', edition: '1' },
+    structure: { introHeading: 'Intro', githubTocHeading: 'Contents', parts: [{ title: 'Part', startHeading: 'Start' }] },
+  });
+  writeFileSync(join(o.dir, 'values.txt'), '1');
+  const sha = 'a'.repeat(40);
+  await runEpub({ ...o, sourceCommit: sha });
+  const { xml } = open(o.out);
+  assert.match(xml('book.opf'), /page-progression-direction="ltr"/u);
+  assert.ok(xml('chapter-2.xhtml').includes(`https://example.org/book/blob/${sha}/values.txt`));
+});
+
+test('EPUB cannot load remote images, expose arbitrary local bytes or overwrite a symlink', async (t) => {
+  for (const [value, error] of [
+    ['![photo](https://example.org/photo.png)', /blocked by security/u],
+    ['![photo](../private.png)', /escapes/u],
+    ['![photo](a.md)', /image format/u],
+    ['[dead](#missing)', /No printed target/u],
+  ]) {
+    const opts = book(t, { 'a.md': '# Start\n\n' + value }, { security: { network: 'trusted' } });
+    await assert.rejects(runEpub(opts), error);
+    assert.equal(existsSync(opts.out), false);
+  }
+  const o = book(t, { 'a.md': '# Start' });
+  symlinkSync(o.configFile, o.out);
+  await assert.rejects(runEpub(o), /already exists/u);
+  assert.match(readFileSync(o.configFile, 'utf8'), /^export default/u);
+});
+
+test('trusted author HTML cannot transfer active content into the EPUB', async (t) => {
+  const o = book(t, {
+    'one.md': '# One\n\n<script>window.fail()</script>\n\n<p onclick="unsafe()">Keep this</p>',
+  }, { security: { rawHtml: 'trusted' } });
+  await runEpub(o);
+  const { xml } = open(o.out);
+  assert.match(xml('chapter-1.xhtml'), /Keep this/u);
+  assert.doesNotMatch(xml('chapter-1.xhtml'), /script|onclick|window\.fail|unsafe\(\)/iu);
+});

@@ -1,0 +1,73 @@
+# Read a book on a small screen
+
+The EPUB command uses the Markdown sources of your PDF project.
+It creates a separate, reflowable EPUB 3 file. Keep your online edition in the README.
+You can use this command without a PDF, a website, or a print stylesheet in the EPUB.
+
+## Export the book
+
+Run these commands from your project directory. Give each build a new output name.
+The CLI writes a JSON receipt to standard output.
+
+```sh
+npx readme-press epub --config readme-press.config.mjs --out reader.epub
+npx readme-press epub --out reader-fonts.epub --cover images/cover.webp --fonts
+```
+
+The default config is `readme-press.config.mjs`. The output path is relative to the current directory.
+The cover path is relative to the config and must stay in the project.
+Use a static PNG, JPEG, WebP, GIF or SVG. The exporter embeds PNG or JPEG pixels.
+The cover image is optional. Each book includes a title page and a table of contents.
+The optional font profile adds Vazirmatn, Estedad and JetBrains Mono with their licenses.
+Readers can override the fonts.
+
+- Use `metadata.language`, `metadata.direction` and `metadata.numerals` in the book config.
+- Keep images local. The exporter rejects remote image sources even when the PDF permits them.
+- Use a trusted config. A JavaScript config runs with the permissions of your account.
+- Print hooks and PDF cover templates do not run for EPUB.
+- Keep the text of your links and images meaningful. Decorative images can use empty alternative text.
+- The exporter keeps the original code indentation. Long lines can wrap on screen.
+
+## Choose the format of equations
+
+Set `math: true` in your config for Markdown equations.
+The default `--math mathml` writes MathML. It needs no browser for plain prose, code and math.
+For a reader without MathML support, export a second file.
+
+```sh
+npx readme-press epub --math image --out reader-images.epub
+```
+
+The image option uses the local KaTeX fonts and Chromium.
+Each picture has its source expression as alternative text.
+Add an explanation in the text for readers who cannot interpret the notation.
+Mermaid diagrams also require Chromium. The EPUB does not run scripts.
+
+## Link to the pages of a PDF edition
+
+Enable `sourceMap` in the config. Use the same source revision, metadata and release version for both commands.
+
+```sh
+npx readme-press build --quality normal --release-version v1.0.0
+npx readme-press epub --manifest dist/manifest.json --quality normal --release-version v1.0.0 --out guide-v1.epub
+```
+
+The exporter checks the PDF file, map, chapter blocks and revision.
+The PDF supplies the reference page labels. A cover does not shift the printed numbers.
+The navigation document contains a page list for confirmed source locations.
+The exporter omits ambiguous breaks inside long blocks. Check the warnings in the receipt.
+Generated front matter can have no corresponding source block.
+Some readers show only the chapter list.
+
+Use `--commit` with a full commit ID for an archive without Git metadata.
+For reproducible timestamps, set `SOURCE_DATE_EPOCH` to the revision time in seconds.
+Otherwise the exporter uses the latest source modification time.
+The receipt has the file name, SHA-256, revision, size and chapter count.
+The `pages` field counts mapped positions, not screens.
+
+## Check a publication
+
+Check the file with [EPUBCheck](https://www.w3.org/publishing/epubcheck/) and [Ace](https://daisy.github.io/ace/).
+Read the book offline in your target apps. Check both light and dark modes.
+Double the font size. Check long equations, wide tables, code indentation, footnote returns and links across chapters.
+Automated checks cannot establish accessibility or correct presentation on all devices.

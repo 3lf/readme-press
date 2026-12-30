@@ -4,6 +4,7 @@ import {
   loadConfig,
   normalizeReleaseVersion,
   runBuild,
+  runEpub,
   runGithub,
   runLocate,
   runStudy,
@@ -167,4 +168,8 @@ void runGithub({ configFile: 'audit.json', split: 'a.md', out: 'staged' });
 // @ts-expect-error A split must have an output directory.
 void runGithub({ configFile: 'audit.json', split: 'a.md' });
 void runStudy({ configFile: 'study.json' }).then((report) => report.terms.map((entry) => entry.example.href));
+void runEpub({ configFile: 'book.mjs', out: 'book.epub', math: 'image' })
+  .then((book) => book.chapters + book.pages);
+// @ts-expect-error The output path is mandatory.
+void runEpub({ configFile: 'book.mjs' });
 void consumeTransform;
