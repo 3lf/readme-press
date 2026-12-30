@@ -37,6 +37,7 @@
     "docs/sources.md",
     "docs/content.md",
     "docs/hooks.md",
+    "docs/diff.md",
     "examples/starter/",
     "src/",
     "themes/",

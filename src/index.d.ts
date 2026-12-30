@@ -47,6 +47,13 @@ export declare function inspectSourceMap(options: {
   manifestPath: string;
   quality?: 'normal' | 'print' | 'high';
 } & ({ page: number; source?: never } | { source: string; page?: never })): Promise<import('./types.d.ts').BookSourceMap>;
+/** Compare the PDFs and source maps of two builds. */
+export declare function runDiff(options: {
+  from: string;
+  to: string;
+  out: string;
+  quality?: 'normal' | 'print' | 'high';
+}): Promise<{ report: string; summary: string; pages: Record<string, number[]> }>;
 /** Validate and normalize a v-prefixed semantic release version. */
 export declare function normalizeReleaseVersion(value: string): string;
 /** Verify release artifacts and atomically write checksums and Markdown-safe notes. */
