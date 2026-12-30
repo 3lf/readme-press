@@ -111,7 +111,12 @@ const hooksSchema = z.object({
 }).passthrough();
 const examplesSchema = z.object({
   root: sourceSchema, ref: z.string().min(1).optional(),
-}).passthrough();
+  recordings: z.union([sourceSchema, z.array(sourceSchema).min(1)]).optional(),
+  selectedRows: z.array(sourceSchema).optional(),
+  notes: z.record(sourceSchema, z.array(z.tuple([sourceSchema, sourceSchema, sourceSchema])).min(1)).optional(),
+}).passthrough().refine((options) => !options.selectedRows || options.recordings, {
+  path: ['selectedRows'], message: 'Set examples.recordings before you select output rows.',
+});
 
 const rawConfigSchema = z.object({
   $schema: z.string().optional(), outputDir: z.string().optional(),

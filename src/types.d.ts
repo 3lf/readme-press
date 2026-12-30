@@ -38,6 +38,8 @@ export interface PageBox {
 }
 
 export interface SourceBlock {
+  recording?: string;
+  noteLines?: number[];
   anchors?: string[];
   id: string;
   section: string;
@@ -96,7 +98,13 @@ interface ConfigOptions {
   /** Add localized PDF page labels and enable the source map. */
   pageLabels?: boolean;
   math?: boolean;
-  examples?: { root: string; ref?: string };
+  examples?: {
+    root: string;
+    ref?: string;
+    recordings?: string | string[];
+    selectedRows?: string[];
+    notes?: Record<string, Array<[line: string, title: string, explanation: string]>>;
+  };
   hooks?: BuildHooks;
   renderTimeoutMs?: number;
   recompress?: boolean;
