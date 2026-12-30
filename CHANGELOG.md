@@ -14,6 +14,14 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 - Use trusted hooks to customize the layout and PDF. Configure the renderer timeout for large books.
 - Enable local KaTeX equations. Check code samples against named regions and link to a specific revision.
 - Preview book covers and links with `showcase`. Use `--write` to update the marked section of a GitHub README.
+- Export a separate EPUB 3 with reflowable text. Choose MathML or images for equations.
+- Check PDF text in its own page region with `proof`. Compare Poppler and PDFium results if necessary.
+- Find a printed page or a source line with `locate`. Add PDF page labels and a repository link in the footer.
+- Check local Markdown links, images and file sizes with `github`. Preview a split with updated links in a new directory.
+- Inspect PDF layout problems with image crops. Compare a proposed style with the original build before you accept it.
+- Check output excerpts against local JSON recordings. Attach explanations to specific code lines and keep them outside the code.
+- Check exercise, hint and answer links with `study`. Generate a bilingual Markdown index with optional page numbers.
+- Assemble local files for several volumes with `collection`. Check editions, file names and hashes before publication.
 
 ## [0.4.0] - 2026-10-01
 

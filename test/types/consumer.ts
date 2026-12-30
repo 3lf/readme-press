@@ -4,6 +4,7 @@ import {
   loadConfig,
   normalizeReleaseVersion,
   runBuild,
+  runCollection,
   runEpub,
   runGithub,
   runLocate,
@@ -172,4 +173,8 @@ void runEpub({ configFile: 'book.mjs', out: 'book.epub', math: 'image' })
   .then((book) => book.chapters + book.pages);
 // @ts-expect-error The output path is mandatory.
 void runEpub({ configFile: 'book.mjs' });
+void runCollection({ configFile: 'books.json', out: 'dist/package' })
+  .then(({ files }) => files.map((file) => file.sha256));
+// @ts-expect-error The collection needs a new folder.
+void runCollection({ configFile: 'books.json' });
 void consumeTransform;

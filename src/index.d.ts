@@ -11,6 +11,7 @@ import type {
 
 export type * from './types.d.ts';
 export * from './navigation.js';
+export * from './collection.js';
 export * from './epub.js';
 export * from './proof.js';
 export * from './authoring.js';
