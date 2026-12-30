@@ -210,6 +210,8 @@ export function markSourceBlocks(root, source, records) {
     const raw = source.text.slice(start.offset, end.offset);
     records.push({
       id, section, file: source.file, line: start.line, endLine: end.line, kind: node.type, sha256: digest(raw),
+      ...(node.data?.recording ? { recording: node.data.recording } : {}),
+      ...(node.data?.noteLines ? { noteLines: node.data.noteLines } : {}),
       ...(node.type === 'heading' ? { anchors: anchors.get(section) ?? [section] } : {}),
     });
     node.data ??= {};

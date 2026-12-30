@@ -635,6 +635,7 @@ async function renderCodeBlocks(root, ctx) {
       block.value = block.value.replace(/^<([a-z]+)/u, `<$1 data-rp-block="${node.data.sourceId}"`);
     }
     if (node.data?.snippet) block.value = node.data.snippet + block.value;
+    if (node.data?.lineNotes) block.value += node.data.lineNotes;
   }
 }
 
