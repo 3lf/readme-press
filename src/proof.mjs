@@ -30,8 +30,9 @@ async function input(file, quality) {
   if (digest(bytes) !== output.sha256) throw new Error('The PDF does not match its manifest.');
   const doc = await PDFDocument.load(bytes);
   if (doc.getPageCount() !== map.pageCount) throw new Error('The PDF page count differs from the map.');
+  const formulas = new Set(map.proof.formulas);
   const entries = new Map(map.blocks.map((block) => [block.id, {
-    block, expected: map.proof.expectations[block.id], fragments: [],
+    block, expected: map.proof.expectations[block.id], formula: formulas.has(block.id), fragments: [],
   }]));
   for (const box of map.proof.fragments) {
     const entry = entries.get(box.id);
@@ -54,9 +55,9 @@ function proofChecks(book, checks, pdfium) {
     }
     findings.push(item);
   };
-  for (const { block, expected, fragments } of book.entries) {
+  for (const { block, expected, formula, fragments } of book.entries) {
     if (fragments.some((b) => b.width > 0 && b.height > 0)) continue;
-    if (expected || (checks !== 'text' && ['image', 'code', 'table', 'math'].includes(block.kind))) {
+    if (expected || formula || (checks !== 'text' && ['image', 'code', 'table', 'math'].includes(block.kind))) {
       add(block, fragments[0], 'error', 'NOT_PRINTED', 'The source has no visible region in the PDF layout.');
     }
   }
@@ -72,7 +73,10 @@ function proofChecks(book, checks, pdfium) {
   const count = (n, label) => n + ' ' + label + (n === 1 ? '' : 's');
   const summary = count(errors, 'error') + ', ' + count(warnings, 'warning') + '. Checked '
     + count(textRegions, 'text region') + ' and ' + count(layoutRegions, 'layout region') + '.';
-  return { ok: !errors, checks, quality: book.quality, summary, textRegions, layoutRegions, errors, warnings, findings };
+  return {
+    ok: !errors, checks, quality: book.quality, pdfSha256: book.map.pdfSha256,
+    summary, textRegions, layoutRegions, errors, warnings, findings,
+  };
 }
 
 async function compareBuilds(original, revised, current, temp) {
@@ -93,7 +97,7 @@ async function compareBuilds(original, revised, current, temp) {
 }
 
 function markdown(result) {
-  const lines = ['# PDF proof', '', result.summary, ''];
+  const lines = ['# PDF proof', '', result.summary, '', 'PDF SHA-256 `' + result.pdfSha256 + '`', ''];
   if (result.comparison) {
     const { summary, report, sameSource, sameLinks, reducedFonts } = result.comparison;
     lines.push('## [Compare the pages](' + report + ')', '', summary, '',

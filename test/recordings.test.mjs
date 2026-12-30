@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -70,6 +71,22 @@ test('a skipped output row needs an explicit gap or permission for that run', as
   await assert.rejects(render(output('...')), /at least one/u);
   examples.selectedRows = ['absent'];
   await assert.rejects(render(output('Start')), /Unknown selectedRows/u);
+});
+
+test('a recording mismatch keeps both values in API details and out of CLI logs', async (t) => {
+  const { root, write, render } = await setup(t);
+  write('examples/one.json', JSON.stringify({ bench: ['Header', 'private record', 'End'] }));
+  await assert.rejects(render(output('Header\nprivate draft')), {
+    code: 'ERR_RECORDING',
+    details: { file: 'chapter.md', line: 7, id: 'bench', actual: 'private draft', expected: 'private record' },
+  });
+  const cli = spawnSync(process.execPath, [
+    'bin/readme-press.mjs', 'epub', '--config', join(root, 'config.mjs'), '--out', join(root, 'book.epub'),
+  ], { encoding: 'utf8' });
+  assert.equal(cli.status, 1);
+  assert.match(cli.stderr, /chapter\.md:7: Recording bench differs\. Check the value and line order\./u);
+  assert.doesNotMatch(cli.stderr + cli.stdout, /private record|private draft/u);
+  await render(output('Header\n...\nEnd'));
 });
 
 test('JSON validation covers unreferenced runs, wrong types, duplicate IDs and malformed markers', async (t) => {

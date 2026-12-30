@@ -39,7 +39,9 @@ npx readme-press locate --manifest dist/manifest.json --source part/one.md --anc
 A physical PDF page starts at 1 and includes the cover.
 For a printed number, use Latin, Persian or Arabic digits.
 Use a source path from the map or a path from the repository root.
-In a book with a list of source files, a heading can also have a manual alias.
+Use the GitHub fragment or a manual alias for a heading. The PDF section ID can differ.
+For example, a manual contents heading can reserve `#contents` on GitHub.
+Use `--anchor contents-1` for the next heading with that name, even if the PDF omits the first.
 Use one query at a time. Omit the query for the full table in page order.
 
 ## Read the result

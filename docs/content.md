@@ -120,6 +120,8 @@ area = 6
 An excerpt can start or stop at any row. Keep adjacent rows together.
 Use `...` on a separate line for a gap. Press ignores blank rows and trailing spaces.
 It checks indentation, punctuation, values and order. It reports a mismatch at the exact Markdown line.
+The CLI reports the file, line and run ID without the output values.
+Keep API error details private. They can contain the actual and expected output.
 
 For a table with only selected rows, set `examples.selectedRows` to the list of applicable run IDs.
 Press then permits gaps without `...` only for those runs. The order and values must still match.

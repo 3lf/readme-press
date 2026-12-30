@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,6 +41,8 @@ test('EPUB links to confirmed PDF page starts and rejects a stale reference', as
   assert.match(read('book.opf'), /property="source-of">pagination/u);
   assert.ok(read('book.opf').includes(manifest.outputs.normal.sha256));
   assert.doesNotMatch(read('book.opf'), /properties="mathml"/u);
+  assert.match(read('book.opf'), /property="schema:accessMode">visual</u);
+  assert.match(read('book.opf'), /property="schema:accessModeSufficient">textual,visual</u);
   const [, image] = read('chapter-1.xhtml').match(/<img src="([^"]+\.png)" alt="x_2"/u);
   assert.equal(Buffer.from(archive['EPUB/' + image]).readUInt32BE(), 0x89504E47);
   const next = { ...options, manifestPath, out: join(dir, 'stale.epub') };
@@ -49,6 +52,48 @@ test('EPUB links to confirmed PDF page starts and rejects a stale reference', as
   appendFileSync(join(dir, 'dist', manifest.outputs.normal.pdf), 'changed');
   await assert.rejects(runEpub(next), /reference PDF changed/u);
   assert.equal(existsSync(next.out), false);
+});
+
+test('EPUB page links ignore invisible fragments and require a known cover count', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'press-pages-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const configFile = join(dir, 'book.mjs');
+  const manifestPath = join(dir, 'dist/manifest.json');
+  const book = {
+    metadata: { title: 'Pages', author: 'Lee', edition: '1', language: 'en' },
+    source: ['a.md', 'b.md'], cover: { enabled: false }, repository: { url: 'https://example.com/guide' },
+  };
+  writeFileSync(configFile, 'export default ' + JSON.stringify(book));
+  writeFileSync(join(dir, 'a.md'), '# First\n\nOne.');
+  writeFileSync(join(dir, 'b.md'), '# Second\n\nTwo.');
+  const manifest = await runBuild({ configFile, quality: 'normal' });
+  const info = manifest.outputs.normal.sourceMap;
+  const mapPath = join(dir, 'dist', info.file);
+  const map = JSON.parse(readFileSync(mapPath));
+  const save = () => {
+    const json = JSON.stringify(map);
+    writeFileSync(mapPath, json);
+    info.sha256 = createHash('sha256').update(json).digest('hex');
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+  };
+  const [first, second] = map.blocks.filter((block) => block.kind === 'heading');
+  const page = first.pages[0];
+  const nextPage = second.pages[0];
+  assert.ok(nextPage > page);
+  // Layout can leave an empty copy of the next heading on the preceding page.
+  second.pages.unshift(page);
+  second.boxes.unshift({ ...second.boxes[0], page, y: 0, height: 0 });
+  save();
+  const out = join(dir, 'book.epub');
+  await runEpub({ configFile, manifestPath, out });
+  const nav = Buffer.from(unzipSync(readFileSync(out))['EPUB/nav.xhtml']).toString();
+  assert.ok(nav.includes('href="chapter-1.xhtml#page-' + page + '">' + page + '</a>'));
+  assert.ok(nav.includes('href="chapter-2.xhtml#page-' + nextPage + '">' + nextPage + '</a>'));
+  delete map.coverPages;
+  save();
+  const stale = join(dir, 'old.epub');
+  await assert.rejects(runEpub({ configFile, manifestPath, out: stale }), /Rebuild.*cover/u);
+  assert.equal(existsSync(stale), false);
 });
 
 test('EPUB covers keep their proportions when a reader starts with a short frame', async (t) => {

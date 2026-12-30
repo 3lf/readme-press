@@ -28,7 +28,8 @@ Save this example as `study.json`.
 
 A question must link to its answer. The answer must link back to that question.
 If you give a hint ID, the question must also link to it.
-Use one question and one answer per pair.
+Use separate sections for the question and answer. Two aliases for the same heading count as one section.
+Use each section in only one pair.
 The tool checks each heading up to the next heading at the same or a higher level.
 You can put a permanent anchor such as `<a id="quiz"></a>` on its own line before a heading.
 

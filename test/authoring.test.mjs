@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { runGithub, runStudy } from '../src/index.mjs';
+import { loadConfig } from '../src/config.mjs';
+import { readSources } from '../src/sources.mjs';
+import { transformReadme } from '../src/transform.mjs';
 
 function project(t, entries) {
   const root = mkdtempSync(join(tmpdir(), 'press-author-'));
@@ -121,13 +124,38 @@ test('a staged split keeps old anchors and updates both halves and incoming HTML
   assert.equal(p.read('result/guide/book.md'), old);
 });
 
+test('both split files load as chapters and keep all web navigation out of print', async (t) => {
+  const p = project(t, { 'book.md': [
+    '# One', '', '<!-- web-only:start -->', '', '# Hidden', '', '<!-- web-only:end -->', '',
+    '# Two', '', 'Body.', '', '```md', '<!-- web-only:start -->', '```',
+  ].join('\n') });
+  const report = await runGithub({ ...p.config(), split: 'book.md', out: p.path('out') });
+  assert.equal(report.plans[0].line, 9);
+  assert.match(p.read('out/book.md'), /Old bookmarks/u);
+  assert.match(p.read('out/book-2.md'), /Previous/u);
+  const config = await loadConfig(p.put('out/book.mjs', 'export default ' + JSON.stringify({
+    source: ['book.md', 'book-2.md'],
+    repository: { url: 'https://example.org/book' },
+    metadata: { title: 'Guide', author: 'Jo', edition: '1', language: 'en' },
+  })));
+  const sources = readSources(config);
+  const { chapters, diagnostics, expectedLinks } = await transformReadme(sources.markdown, config, { sources });
+  assert.deepEqual(chapters.map((c) => c.title), ['One', 'Two']);
+  assert.deepEqual(diagnostics, []);
+  assert.deepEqual(expectedLinks, []);
+  assert.doesNotMatch(chapters.map((c) => c.html).join(''), /Previous|Continue|Old bookmarks/u);
+});
+
 test('unsafe splits never write files', async (t) => {
   const p = project(t, { 'README.md': '# One' });
   const config = { ...p.config(), split: 'README.md', out: p.path('out') };
   for (const source of [
     '# Start\n\n<a id="pair-try"></a>\n\nQuestion. [Answer](#pair-answer)\n\n# Next\n\n<a id="pair-answer"></a>',
+    '# Start\n\n<a id="pair-try"></a>\n\nQuestion.\n\n# Next\n\n<a id="pair-hint"></a>',
     '# Start\n\n[Other][id]\n\n# Next\n\n[id]: https://example.org',
     '# Start\n\n<details>\n\n# Next\n\n</details>',
+    '# Start\n\n<!-- web-only:start -->\n\n# Next\n\n<!-- web-only:end -->',
+    '<!-- web-only:start -->\n\n# Hidden\n\n<!-- web-only:end -->\n\n# Only',
     '# Start\n\nTest[^x]\n\n# Next\n\n[^x]: Note.',
   ]) {
     p.put('README.md', source);
@@ -157,6 +185,25 @@ test('study detects swapped answers and independent broken returns on valid anch
   const result = await runStudy(config);
   assert.equal(result.ok, true);
   assert.match(result.markdown, /\[Hint\]\(q.md#hint\)/u);
+});
+
+test('study rejects two names for one section but permits the same line across files', async (t) => {
+  const p = project(t, { 'one.md': [
+    '# Book', '', '<a id="q-try"></a>', '', '<a id="q-answer"></a>', '', '## Question', '',
+    '[Answer](#q-answer) [Back](#q-try)',
+  ].join('\n') });
+  for (const settings of [{ harvest: true }, { exercises: [{ question: 'one.md#q-try', answer: 'one.md#q-answer' }] }]) {
+    const result = await runStudy(p.config(settings));
+    assert.equal(result.ok, false);
+    assert.equal(result.diagnostics[0].code, 'EXERCISE');
+    assert.equal(result.markdown, '');
+  }
+  p.put('one.md', '# Question\n\n[Answer](two.md#answer)');
+  p.put('two.md', '# Answer\n\n[Back](one.md#question)');
+  const result = await runStudy(p.config({
+    files: ['one.md', 'two.md'], exercises: [{ question: 'one.md#question', answer: 'two.md#answer' }],
+  }));
+  assert.equal(result.ok, true);
 });
 
 test('study harvests Persian glossary rows and question pairs without a second source', async (t) => {

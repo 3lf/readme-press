@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { toString as text } from 'mdast-util-to-string';
 import { visit } from 'unist-util-visit';
 import { z } from 'zod';
-import { bookSettings, encode, label, lineOf, readBook } from './book-index.mjs';
+import { bookSettings, encode, exerciseId, label, lineOf, readBook } from './book-index.mjs';
 import { escapeHtmlText } from './html.mjs';
 import { resolveManifestPdfPath } from './manifest.mjs';
 import { readMap } from './source-map.mjs';
@@ -64,8 +64,9 @@ function section(doc, anchor) {
 function discover(doc) {
   const exercises = [], terms = [];
   for (const [name, anchor] of doc.anchors) {
-    if (!name.endsWith('-try') || !(anchor.depth || anchor.standalone)) continue;
-    const prefix = name.slice(0, -4);
+    const exercise = exerciseId(name);
+    if (exercise?.part !== 'try' || !(anchor.depth || anchor.standalone)) continue;
+    const { prefix } = exercise;
     const hint = doc.anchors.has(prefix + '-hint') ? address(doc.file, prefix + '-hint') : undefined;
     exercises.push({
       question: address(doc.file, name), answer: address(doc.file, prefix + '-answer'), hint,
@@ -152,11 +153,13 @@ export async function runStudy({ configFile }) {
     try {
       const question = resolve(entry.question), answer = resolve(entry.answer);
       const hint = entry.hint ? resolve(entry.hint) : undefined;
-      if (question.href === answer.href || seen.has(question.href) || seen.has(answer.href)) {
-        throw new Error(`Each exercise needs distinct question and answer IDs: ${question.href}`);
+      const start = question.file + ':' + question.line;
+      const end = answer.file + ':' + answer.line;
+      if (start === end || seen.has(start) || seen.has(end)) {
+        throw new Error(`Each exercise needs distinct question and answer sections: ${question.href}`);
       }
-      seen.add(question.href);
-      seen.add(answer.href);
+      seen.add(start);
+      seen.add(end);
       check(question, answer, 'ANSWER');
       check(answer, question, 'RETURN');
       if (hint) check(question, hint, 'HINT');

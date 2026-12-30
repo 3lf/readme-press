@@ -45,20 +45,42 @@ export function checkExtractedText(block, box, actual, add) {
   } else if (results.every((text) => !text.trim())) {
     add(block, box, 'error', 'TEXT_MISSING', 'No text came from this region.', details);
   } else {
-    add(block, box, block.kind === 'paragraph' ? 'warning' : 'error', 'TEXT_MISMATCH',
+    add(block, box, ['paragraph', 'listItem'].includes(block.kind) ? 'warning' : 'error', 'TEXT_MISMATCH',
       'The extracted text differs from this source region.', details);
   }
 }
 
+// Pagination can consume a newline at the start or end of each code fragment.
+export function codeLayout(parts, expected) {
+  let text = '';
+  for (const part of parts) {
+    if (part && text && expected[text.length] === '\n' && !expected.startsWith(part, text.length)
+      && expected.startsWith(part, text.length + 1)) text += '\n';
+    text += part;
+  }
+  return text;
+}
+
 export function textChecks(entries, pdf, pdfium, add) {
   const jobs = [];
-  for (const { block, expected, fragments } of entries) {
-    if (!expected || !fragments.length) continue;
-    const rendered = fragments.map((b) => b.text ?? '').join('');
-    if (prose(rendered) !== prose(expected) && prose(fragments.map((b) => b.text).join(' ')) !== prose(expected)) {
-      add(block, fragments[0], 'error', 'LAYOUT_TEXT', 'The layout changed the text before PDF export.', {
+  for (const { block, expected, formula, fragments } of entries) {
+    const first = fragments.find((b) => b.width && b.height);
+    if (!first || (!expected && !formula)) continue;
+    const parts = fragments.map((b) => b.text ?? '');
+    const code = block.kind === 'code' && Boolean(expected);
+    const rendered = code ? codeLayout(parts, expected) : parts.join('');
+    if (expected && prose(rendered) !== prose(expected) && prose(parts.join(' ')) !== prose(expected)) {
+      add(block, first, 'error', 'LAYOUT_TEXT', 'The layout changed the text before PDF export.', {
         expected: sample(expected), actual: { layout: sample(rendered) },
       });
+    } else if (code && lines(rendered) !== lines(expected)) {
+      add(block, first, 'warning', 'CODE_SPACING', 'Check the indentation and line breaks in the layout.', {
+        expected: sample(expected), actual: { layout: sample(rendered) },
+      });
+    }
+    if (formula) {
+      add(block, first, 'warning', 'MANUAL_TEXT', 'Check this formula and its text manually. The PDF text check skipped this block.');
+      continue;
     }
     for (const box of fragments) {
       if (box.text?.trim() && box.width && box.height) jobs.push({ block, box });

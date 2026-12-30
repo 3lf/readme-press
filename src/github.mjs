@@ -2,8 +2,9 @@ import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { visit } from 'unist-util-visit';
 import { z } from 'zod';
-import { bookSettings, encode, lineOf, portable, readBook, webSlug } from './book-index.mjs';
+import { bookSettings, encode, exerciseId, lineOf, portable, readBook } from './book-index.mjs';
 import { stageSplit } from './github-split.mjs';
+import { webOnlyNodes, webSlug } from './sources.mjs';
 import { GithubSlugger } from './transform.mjs';
 
 const README_BYTES = 500 * 1024;
@@ -68,8 +69,8 @@ function protectedRanges(doc) {
     }
   });
   for (const [id, entry] of doc.anchors) {
-    const match = id.match(/^(.+)-(try|hint|answer)$/u);
-    if (match) include('exercise:' + match[1], entry.line);
+    const exercise = exerciseId(id);
+    if (exercise) include('exercise:' + exercise.prefix, entry.line);
   }
   visit(doc.html, 'element', (node) => {
     if (node.tagName === 'div' && node.position
@@ -88,11 +89,14 @@ function splitPlan(doc, config, references, replacements) {
   const ranges = protectedRanges(doc);
   const choices = [];
   const children = doc.tree.children;
+  const hidden = webOnlyNodes(doc.tree, doc.file);
+  const firstHeading = children.find((node) => node.type === 'heading' && !hidden.has(node));
   for (const [i, node] of children.entries()) {
-    if (node.type !== 'heading' || node.depth > config.splitDepth || lineOf(node) === doc.headings[0]?.line) continue;
+    if (node.type !== 'heading' || node.depth > config.splitDepth || node === firstHeading || hidden.has(node)) continue;
     let first = i;
     while (first > 0) {
       const previous = children[first - 1];
+      if (hidden.has(previous)) break;
       const raw = doc.raw.slice(previous.position.start.offset, previous.position.end.offset);
       const alias = /^(?:<a\s+(?:name|id)=["'][^"']+["']\s*>\s*<\/a>\s*)+$/iu.test(raw);
       const banner = /^<p align="center"[^>]*>(?:<sub>|<a [^>]*><img )/iu.test(raw);

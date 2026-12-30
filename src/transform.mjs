@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, extname } from 'node:path';
-import { chapterList, indexDocument, markSourceBlocks, resolveBookLink, transformFiles } from './sources.mjs';
+import { chapterList, indexDocument, markSourceBlocks, resolveBookLink, transformFiles, webHeadings } from './sources.mjs';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
@@ -522,7 +522,8 @@ function renderImages(root, ctx) {
       .join('');
     const marker = node.data?.sourceId ? ` data-rp-block="${node.data.sourceId}"` : '';
     const dims = size ? ` width="${size.width}" height="${size.height}"` : '';
-    const alt = escapeHtmlAttribute(node.alt || ctx.labels?.imageAlt || 'Image');
+    const fallback = ctx.labels?.imageAlt || 'Image';
+    const alt = escapeHtmlAttribute(ctx.epub ? node.alt ?? fallback : node.alt || fallback);
     const linked = parent.type === 'link' || parent.type === 'linkReference';
     const inline = linked && parent.children.length > 1;
     const classes = `diagram${tall}${special}`;
@@ -899,6 +900,7 @@ function registerRawHtmlImages(tree, ctx) {
     if (typeof source !== 'string' || !source) return;
     const image = registerLocalImage(source, ctx);
     if (!image) return;
+    if (ctx.epub) properties.alt ??= ctx.labels?.imageAlt || 'Image';
     properties.src = image.normalUrl;
     properties.dataReadmePressNormalSrc = image.normalUrl;
     properties.dataReadmePressLosslessSrc = image.losslessUrl;
@@ -1047,7 +1049,10 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     const parser = unified().use(remarkParse).use(remarkGfm);
     const tree = config.math ? content.parseContent(parser, source.text, config) : parser.parse(source.text);
     ctx.sourceFile = source.file;
-    const doc = multi ? indexDocument(tree, source, new GithubSlugger(), ctx.rawHtml) : source;
+    const indexed = config.sourceMap
+      ? { ...source, webHeadings: webHeadings(tree, source, new GithubSlugger(), ctx.rawHtml) }
+      : source;
+    const doc = multi ? indexDocument(tree, indexed, new GithubSlugger(), ctx.rawHtml) : indexed;
     if (config.examples) content.bindSnippets(tree, config, ctx);
     if (multi) ctx.documents.set(source.path, doc);
     for (const node of tree.children) {

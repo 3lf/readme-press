@@ -28,18 +28,36 @@ export async function captureSourceMap(page, proof = false) {
           boxes.push({ id, ...box(el.getBoundingClientRect()) });
           if (measure) {
             // Select the code itself. The panel can have a separate language label.
-            const content = el.querySelector('pre') ?? (el.matches('figure') ? el.querySelector('img') : null) ?? el;
+            const item = el.matches('li');
+            const content = item ? el
+              : el.querySelector('pre') ?? (el.matches('figure') ? el.querySelector('img') : null) ?? el;
             let rect = content.getBoundingClientRect();
-            if (content.matches('pre')) {
+            let text;
+            if (item) {
+              // Exclude list markers, child lists and blocks with their own source IDs.
+              const nodes = [...el.childNodes].filter((n) =>
+                !n.matches?.('ol, ul, [data-rp-block]') && n.textContent.trim());
+              if (nodes.length) {
+                const range = document.createRange();
+                range.setStartBefore(nodes[0]);
+                range.setEndAfter(nodes.at(-1));
+                rect = range.getBoundingClientRect();
+                text = range.toString();
+              }
+            } else if (content.matches('pre')) {
               const range = document.createRange();
               range.selectNodeContents(content.querySelector('code') ?? content);
               const textRect = range.getBoundingClientRect();
               if (textRect.height && textRect.width) rect = textRect;
+              const lines = content.querySelectorAll(':scope > .bidi-line');
+              text = lines.length ? Array.from(lines, (line) => line.textContent).join('\n') : content.textContent;
+            } else if (content.matches('h1,h2,h3,h4,h5,h6,p')) {
+              text = content.textContent;
             }
             const column = el.closest('.chapter-body')?.getBoundingClientRect();
             const fragment = { id, ...box(rect) };
-            if (content.matches('h1,h2,h3,h4,h5,h6,p,pre')) {
-              fragment.text = content.textContent;
+            if (text !== undefined) {
+              fragment.text = text;
               fragment.fontSize = pt(parseFloat(getComputedStyle(content).fontSize));
             }
             if (el.matches('h1')) fragment.opener = true;

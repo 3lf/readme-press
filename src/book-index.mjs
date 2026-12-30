@@ -10,6 +10,7 @@ import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 import { z } from 'zod';
 import { resolveContainedSource } from './paths.mjs';
+import { webSlug } from './sources.mjs';
 import { GithubSlugger } from './transform.mjs';
 
 export const label = z.string().trim().min(1).regex(/^[^\p{Cc}]+$/u);
@@ -25,10 +26,9 @@ export const portable = (value) => value.split(sep).join('/');
 export const encode = (s) => encodeURIComponent(s).replaceAll('(', '%28').replaceAll(')', '%29');
 export const lineOf = (node) => node.position?.start.line ?? 1;
 
-// GitHub keeps joiners and enclosed letters that the PDF heading removes.
-export function webSlug(slugger, title) {
-  const base = title.toLowerCase().replace(/[^\p{L}\p{N}\p{M}\u200c\u200d\u{1f130}-\u{1f189} _-]/gu, '');
-  return slugger.nextName(base.replaceAll(' ', '-'));
+export function exerciseId(id) {
+  const match = /^(.+)-(try|hint|answer)$/u.exec(id);
+  return match && { prefix: match[1], part: match[2] };
 }
 
 export function readBook(configFile, schema, edits = new Map()) {

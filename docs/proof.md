@@ -18,6 +18,8 @@ npx readme-press proof --manifest dist/manifest.json --quality high --out review
 
 Set `--out` to a new directory outside the build folder.
 Open `review/README.md` or inspect `review/report.json`.
+The Markdown report shows the PDF SHA-256. The JSON and the API return it as `pdfSha256`.
+Match this value to the selected PDF in the build manifest or the collection.
 Omit `--out` and `--crops` to get JSON on stdout only.
 The CLI returns a nonzero status for errors or a failed style comparison. Warnings alone do not cause a failure.
 
@@ -34,9 +36,13 @@ console.log(result.ok, result.findings);
 
 - Use `--checks text` to compare headings, prose and code. The default is `all`.
   The check compares the book HTML before the layout hooks with the printed fragments.
+  This includes text directly inside list items. Nested items and paragraphs have separate checks.
   Poppler extracts each fragment from its own PDF rectangle. Many regions take longer to check.
   Prose permits line wraps and direction controls. The check retains joiners, Persian digits and punctuation.
-  Differences in code indentation produce a separate warning. A missing text layer causes an error.
+  The `CODE_SPACING` warning identifies spacing changes in the layout or in the copied code.
+  Check `actual.layout` for a layout change. A missing text layer causes an error.
+  A block with an inline formula gets a layout text check and a `MANUAL_TEXT` warning.
+  Check the formula and the surrounding text in the PDF. The tool skips extraction for that block.
   Text inside images, formulas and diagrams needs visual inspection.
 - Use `--pdfium` for an independent second extraction. Install `pypdfium2` in the active Python 3 environment first.
   Only this option needs Python. The check reports a warning if only one extractor matches.

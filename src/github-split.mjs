@@ -54,9 +54,10 @@ function parts(doc, plan, edits) {
   const bookmarks = plan.redirects.map(({ from, to }) =>
     `<a id="${escapeHtmlAttribute(from)}"></a><a href="${next}#${encode(to)}">${forward} · ${escapeHtmlAttribute(from)}</a><br>`);
   const index = bookmarks.length ? ['<details>', `<summary>${fa ? 'نشانی‌های قبلی' : 'Old bookmarks'}</summary>`, ...bookmarks, '</details>'] : [];
+  const navigation = (link, extra = []) => ['<!-- web-only:start -->', '', link, '', ...extra, '', '<!-- web-only:end -->'];
   return [
-    [before, `[${forward}](${next})`, '', ...index, ...close, ''].join(lineEnd),
-    [...open, `[${back}](${previous})`, '', after].join(lineEnd),
+    [before, ...navigation(`[${forward}](${next})`, index), ...close, ''].join(lineEnd),
+    [...open, ...navigation(`[${back}](${previous})`), '', after].join(lineEnd),
   ];
 }
 

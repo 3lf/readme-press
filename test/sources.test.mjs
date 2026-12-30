@@ -207,6 +207,24 @@ test('a single-file book keeps the original heading IDs when a footnote requests
   for (const link of expectedLinks) assert.ok(ids.includes(link.target.slice(1)));
 });
 
+test('web fragments include the skipped contents and retain joiners independently of the PDF IDs', async (t) => {
+  const markdown = [
+    '# Hello', '', 'Intro.', '', '# Contents', '', '# One', '', '## Contents', '',
+    '<a id="old"></a>', '', '## Icons 🅰️‍🅱️',
+  ].join('\n');
+  const structure = { introHeading: 'Hello', githubTocHeading: 'Contents', parts: [{ title: 'Book', startHeading: 'One' }] };
+  for (const source of ['a.md', ['a.md']]) {
+    const { run } = await setup(t, { 'a.md': markdown }, { source, structure, sourceMap: true });
+    const { blocks } = await run();
+    const headings = blocks.filter((item) => item.kind === 'heading');
+    const visible = headings.find((item) => item.line === 9);
+    assert.deepEqual(visible.anchors, ['contents-1']);
+    assert.deepEqual(headings.find((item) => item.line === 13).anchors, ['old', 'icons-🅰️‍🅱️']);
+    assert.ok(!headings.some((item) => item.anchors.includes('contents')));
+    if (typeof source === 'string') assert.equal(visible.section, 'contents');
+  }
+});
+
 test('only mapped links inherit the repository protocol for sources in both modes', async (t) => {
   const text = '# Hello\n\n# Index\n\n# One\n\n[More](//example.org/x)';
   const structure = { introHeading: 'Hello', githubTocHeading: 'Index', parts: [{ title: 'Book', startHeading: 'One' }] };

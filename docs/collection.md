@@ -62,7 +62,8 @@ Use these rules for the list.
 - Each PDF path in a manifest starts at the manifest folder.
 - Each book needs a unique lowercase ID, the exact title and edition, and at least one PDF.
 - Use each quality once per book. You can select `normal`, `high` and `print` from one manifest or several.
-- The default public name is the source filename. Use `name` to change it.
+- PDF and EPUB files use their source filenames by default. Use `name` to change a public filename.
+- Each entry in `extras` requires a public filename in `name`.
 - Use ASCII letters, digits, underscores, dots and hyphens in public filenames. Start with a letter, digit or underscore.
 - Use `aliases` for old filenames. Each copy has the same bytes. Names must be unique even if the case changes.
 - Omit optional fields only for files and checks outside your plan. All declared files are mandatory.
