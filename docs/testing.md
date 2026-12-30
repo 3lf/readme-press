@@ -60,8 +60,8 @@ Each build manifest records a versioned render-input fingerprint. QA recalculate
 it before inspecting PDFs and reports `stale build: render inputs changed` if
 the source, effective render config, local figures, theme assets, fonts,
 Mermaid inputs, package renderer code, or relevant tool versions differ. A
-change to QA-only settings does not make a PDF stale. Rebuild after an input
-change, then run QA again. The Mermaid SVG cache also includes its font bytes,
+change to QA-only settings normally leaves a PDF current. With `hooks`, the fingerprint includes the entire config file.
+Rebuild after any edit to that file, even a change to `qa.minPages`. Then run QA again. The Mermaid SVG cache also includes its font bytes,
 family, configuration, and renderer identity.
 
 Release preparation requires the fingerprinted files to remain current and the

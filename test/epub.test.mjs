@@ -150,3 +150,18 @@ test('trusted author HTML cannot transfer active content into the EPUB', async (
   assert.match(xml('chapter-1.xhtml'), /Keep this/u);
   assert.doesNotMatch(xml('chapter-1.xhtml'), /script|onclick|window\.fail|unsafe\(\)/iu);
 });
+
+test('single-file EPUB maps duplicate web names to the correct text and the contents', async (t) => {
+  const o = book(t, { 'guide.md': [
+    '# Intro', '', '[Contents](#quiz) [First](#quiz-1) [Last](#quiz-2) [Title](#rp-contents)', '',
+    '# Quiz', '', '# Start', '', '## Quiz', '', 'First topic.', '', '## Quiz', '', 'Last topic.', '', '## RP Contents',
+  ].join('\n') }, {
+    source: 'guide.md',
+    structure: { introHeading: 'Intro', githubTocHeading: 'Quiz', parts: [{ title: 'Part', startHeading: 'Start' }] },
+  });
+  await runEpub(o);
+  const { xml } = open(o.out);
+  const targets = [...xml('chapter-2.xhtml').matchAll(/<h2 id="([^"]+)"/gu)].map((m) => 'chapter-2.xhtml#' + m[1]);
+  assert.equal(targets.length, 3);
+  assert.deepEqual([...xml('chapter-1.xhtml').matchAll(/<a href="([^"]+)"/gu)].map((m) => m[1]), ['nav.xhtml#toc', ...targets]);
+});

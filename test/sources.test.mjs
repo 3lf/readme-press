@@ -338,3 +338,40 @@ test('the explicit README list keeps order, deduplicates files and checks contai
   put('chapters.md', '- [No](../outside.md)');
   assert.throws(() => sourcesFromToc(toc), /escapes the project root/u);
 });
+
+test('nested headings reserve their names and resolve across files in document order', async (t) => {
+  const { run } = await setup(t, {
+    'a.md': '# One\n\n[Quote](b.md#section) [List](b.md#section-1) [Last](b.md#section-2)',
+    'b.md': '# Two\n\n> ## Section\n\n- ## Section\n\n## Section',
+  });
+  const { blocks, expectedLinks } = await run();
+  const names = blocks.filter((b) => b.file === 'b.md' && b.line > 1 && b.kind === 'heading');
+  assert.deepEqual(names.map((b) => b.line), [3, 5, 7]);
+  assert.deepEqual(expectedLinks.map((link) => link.target), names.map((b) => '#' + b.section));
+  assert.equal(new Set(names.map((b) => b.section)).size, 3);
+});
+
+test('a mapped single file uses source-relative paths and preserves print IDs for duplicate web headings', async (t) => {
+  const { book, put } = await setup(t, {
+    'manual/chapter.md': '# Intro\n\n# Quiz\n\n# One\n\n[File](book.yml) [First](#quiz-1) [Last](#quiz-2)\n\n## Quiz\n\n## Quiz',
+  }, {
+    source: 'manual/chapter.md', projectRoot: '.', sourceMap: true,
+    structure: { introHeading: 'Intro', githubTocHeading: 'Quiz', parts: [{ title: 'Part', startHeading: 'One' }] },
+  });
+  put('manual/book.yml', 'test');
+  const sources = readSources(book);
+  const result = await transformReadme(sources.markdown, book, { sources, releaseVersion: 'v1.2.3' });
+  assert.deepEqual(result.expectedLinks.map((link) => link.target), [
+    'https://example.com/project/blob/v1.2.3/manual/book.yml', '#quiz', '#quiz-1',
+  ]);
+});
+
+test('a BOM cannot hide the last character from a block digest or move a manual alias', async (t) => {
+  const body = '\uFEFF# One\n\n<a id="old"></a>\n\n## Value\n\n10';
+  const { book, run, put } = await setup(t, { 'a.md': body });
+  assert.equal(readSources(book).markdown, body);
+  const first = await run();
+  assert.deepEqual(first.blocks.find((b) => b.line === 5).anchors, ['old', 'value']);
+  put('a.md', body.slice(0, -1) + '1');
+  assert.notEqual(first.blocks.at(-1).sha256, (await run()).blocks.at(-1).sha256);
+});

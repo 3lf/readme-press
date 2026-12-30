@@ -391,8 +391,12 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
   mkdirSync(resolve(outputDir, 'assets/twemoji'), { recursive: true });
   mkdirSync(resolve(outputDir, 'assets/diagrams'), { recursive: true });
 
+  const imageReads = [], exampleReads = [];
+  const sourceReads = sources.files.map(({ text }, i) => ({
+    path: config.sourcePaths[i], sha256: createHash('sha256').update(text).digest('hex'),
+  }));
   const result = await transformReadme(markdown, config, {
-    sources,
+    sources, imageReads, exampleReads,
     sourceCommit: commit,
     releaseVersion,
     sourceDir: dirname(config.sourcePath),
@@ -418,12 +422,17 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
   assertNoDiagnosticErrors(result.diagnostics);
   const renderAssets = {
     content: result.contentInputs ?? [],
-    images: [...result.images.values()].map((image) => image.source),
+    images: imageReads.map(({ path }) => path),
     emoji: [...result.usedEmoji],
     mermaid: result.diagrams.size > 0,
     releaseVersion,
   };
   let renderInputs = await createRenderInputs(config, renderAssets);
+  // Compare each original read with the first fingerprint, including duplicate images.
+  const hashes = new Map(renderInputs.files.map(({ path, sha256 }) => [path, sha256]));
+  for (const { path, sha256 } of [...sourceReads, ...imageReads, ...exampleReads]) {
+    if (hashes.get(path) !== sha256) throw new Error(`Render inputs changed during build: ${path}. Retry with stable files.`);
+  }
   if (config.math) await prepareContentAssets({ config, result, outputDir });
   for (const [file, path] of result.diagrams) {
     cpSync(path, resolve(outputDir, 'assets/diagrams', file));
@@ -546,6 +555,7 @@ export async function runBuild({ configFile, quality = 'normal', releaseVersion:
     engine: { name: packageJson.name, version: packageJson.version },
     configFile: config.configFile,
     source: config.sourcePath,
+    ...(Array.isArray(config.source) ? { sources: config.sourcePaths } : {}),
     sourceSha256,
     renderInputs,
     sourceCommit: commit,

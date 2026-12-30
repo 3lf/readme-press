@@ -22,7 +22,15 @@ npm ci
 node bin/readme-press.mjs epub --config examples/starter/readme-press.config.mjs --out starter.epub
 ```
 
-برای کتاب خودت هم توی دستورهای راهنما به‌جای `npx readme-press` بنویس `node bin/readme-press.mjs`.
+اگه کتابت توی یه ریپوی جداست، فرض کن پوشهٔ `my-book` کنار پوشهٔ `readme-press` باشه.
+دستورهای راهنما رو از توی `my-book` اجرا کن. به‌جای `npx readme-press` مسیر ابزار رو بده، مثلاً این‌طوری.
+
+```sh
+node "$PWD/../readme-press/bin/readme-press.mjs" epub --config book.mjs --out book.epub
+```
+
+توی `my-book/book.mjs` هم تابع‌ها رو از همین نسخه بگیر.
+مثلاً برای `defineConfig` بنویس `import { defineConfig } from '../readme-press/src/index.mjs';`.
 
 - **هر فصل توی یه فایل جداست؟** [ترتیب فصل‌ها رو از فهرست README بگیر](./docs/sources.md). قبل از پوش، [حجم فایل‌ها، عکس‌ها و لینک‌ها رو چک کن](./docs/github.md). می‌تونی یه فایل بزرگ رو از سر فصل بعدی دو تکه کنی و نتیجه رو توی یه پوشهٔ جدا ببینی.
 - **خروجی توی کتاب با چیزی که موقع اجرا دیدی می‌خونه؟** [کد و نتیجه‌ش رو با فایل اصلی و خروجی ذخیره‌شده مقایسه کن](./docs/content.md). لازم نیست کد رو دوباره اجرا کنی. می‌تونی زیر کد توضیح بذاری و فرمول‌ها رو هم توی کتاب بیاری.

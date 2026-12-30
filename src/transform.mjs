@@ -490,7 +490,9 @@ function registerLocalImage(reference, ctx) {
   }
 
   const bytes = readFileSync(resolved.path);
-  const digest = createHash('sha256').update(bytes).digest('hex').slice(0, 24);
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  ctx.imageReads?.push({ path: resolved.path, sha256 });
+  const digest = sha256.slice(0, 24);
   const sourceExtension = extname(resolved.path).toLowerCase();
   const optimize = sourceExtension === '.png';
   const normalUrl = `assets/figures/${digest}${optimize ? '.jpg' : sourceExtension}`;
@@ -760,17 +762,18 @@ function hastPasses(tree, ctx, footnotes) {
     if (footnoteLink && footnotes?.has(href)) return;
     if (ctx.expectedLinks && href.startsWith('//')) {
       node.properties.href = new URL(href, ctx.repository.url).href;
-    } else if (ctx.documents || (ctx.epub && !href.startsWith('#'))) {
+    } else if (ctx.documents || (ctx.expectedLinks && !href.startsWith('#'))) {
       const line = node.properties?.dataRpLine ?? node.position?.start?.line;
-      const context = ctx.documents ? ctx : { ...ctx, documents: new Map() };
-      node.properties.href = resolveBookLink(href, context, line);
+      node.properties.href = resolveBookLink(href, ctx, line);
     } else if (typeof href === 'string' && ['CONTRIBUTING.md', './CONTRIBUTING.md'].includes(href)) {
       node.properties.href = `${ctx.repository.url}/blob/${ctx.repository.branch}/CONTRIBUTING.md`;
     } else if (typeof href === 'string' && ['LICENSE', './LICENSE'].includes(href)) {
       node.properties.href = `${ctx.repository.url}/blob/${ctx.repository.branch}/LICENSE`;
     } else if (typeof href === 'string' && href.startsWith('#')) {
       const target = decodeURIComponent(href.slice(1));
-      if (!ctx.headings.some((h) => h.slug === target)) {
+      if (ctx.webTargets?.has(target)) {
+        node.properties.href = '#' + ctx.webTargets.get(target);
+      } else if (!ctx.headings.some((h) => h.slug === target)) {
         // legacy anchors with ZWJ-emoji leftovers still resolve loosely
         const loose = looseAnchor(target);
         const hit = ctx.headings.find((h) => looseAnchor(h.slug) === loose);
@@ -1045,7 +1048,9 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     ctx.blocks = [];
     ctx.expectedLinks = [];
   }
-  for (const source of files) {
+  for (const file of files) {
+    // Keep original bytes in the edition hash. Parser offsets exclude a leading BOM.
+    const source = { ...file, text: file.text.replace(/^\uFEFF/u, '') };
     const parser = unified().use(remarkParse).use(remarkGfm);
     const tree = config.math ? content.parseContent(parser, source.text, config) : parser.parse(source.text);
     ctx.sourceFile = source.file;
@@ -1064,6 +1069,8 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
   const { parts, chapters } = multi && !config.structure
     ? chapterList(mdast, config.metadata.title, headingText)
     : selectBook(mdast, config.structure);
+  const toc = config.structure && mdast.children.find((node) => node.type === 'heading' && node.depth === 1
+    && headingText(node).startsWith(config.structure.githubTocHeading));
 
   // pass 1: clean + collect headings (slugs must be computed in document order)
   const cleanedChapters = [];
@@ -1085,9 +1092,13 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     for (const doc of ctx.documents.values()) {
       doc.firstPrinted = [...doc.anchors.values()].find((slug) => ctx.printedHeadings.has(slug));
     }
-    if (config.structure) {
-      ctx.tocSlug = mdast.children.find((n) => n.type === 'heading' && n.depth === 1
-        && headingText(n).startsWith(config.structure.githubTocHeading))?.data.bookSlug;
+    ctx.tocSlug = toc?.data.bookSlug;
+  } else if (config.sourceMap) {
+    // Single-file print IDs skip the original contents. Web fragments include it.
+    ctx.webTargets = new Map();
+    for (const [node, names] of cleanedChapters[0].source.webHeadings) {
+      const id = node === toc ? 'rp:contents' : node.data?.hProperties?.id;
+      if (id) for (const name of names) ctx.webTargets.set(name, id);
     }
   }
 

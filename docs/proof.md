@@ -40,6 +40,7 @@ console.log(result.ok, result.findings);
   The check compares the book HTML before the layout hooks with the printed fragments.
   This includes text directly inside list items. Nested items and paragraphs have separate checks.
   Poppler extracts each fragment from its own PDF rectangle. Many regions take longer to check.
+  The API waits for each extraction and image crop in turn. Other requests can proceed while each tool runs.
   Prose permits line wraps and direction controls. The check retains joiners, Persian digits and punctuation.
   The `CODE_SPACING` warning identifies spacing changes in the layout or in the copied code.
   Check `actual.layout` for a layout change. A missing text layer causes an error.
@@ -93,4 +94,5 @@ npx readme-press proof --manifest candidate/manifest.json --quality high --compa
 
 Both builds need a proof map. The comparison includes the [page comparison](./diff.md).
 It flags changes to source blocks, link targets or smaller measured text on matching blocks.
+If blank lines move blocks without a change to their content or order, the tool still compares font sizes.
 It cannot judge readability or artistic intent. Inspect the affected pages before you accept the change.

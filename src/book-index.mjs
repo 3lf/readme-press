@@ -46,7 +46,9 @@ export function readBook(configFile, schema, edits = new Map()) {
     if (!/\.(?:md|markdown)$/iu.test(file)) throw new Error(`Expected Markdown: ${file}`);
     const buffer = edits.has(path) ? Buffer.from(edits.get(path)) : readFileSync(path);
     if (!isUtf8(buffer)) throw new Error(`Save ${file} as UTF-8.`);
-    const raw = buffer.toString('utf8');
+    // The Markdown parser counts offsets after the initial byte order mark.
+    const original = buffer.toString('utf8');
+    const raw = original.replace(/^\uFEFF/u, '');
     const lines = raw.split(/\r\n?|\n/u);
     const tree = webParser.parse(raw);
     const html = webParser.runSync(tree);
@@ -88,7 +90,7 @@ export function readBook(configFile, schema, edits = new Map()) {
         }
       }
     });
-    const doc = { file, path, raw, lines, bytes: buffer.length, tree, html, headings, links, images, anchors, duplicates };
+    const doc = { file, path, original, raw, lines, bytes: buffer.length, tree, html, headings, links, images, anchors, duplicates };
     documents.set(path, doc);
     return doc;
   }

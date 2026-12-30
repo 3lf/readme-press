@@ -108,7 +108,7 @@ function splitPlan(doc, config, references, replacements) {
     }
     const line = lineOf(children[first]);
     if (ranges.some(([a, b]) => a < line && line <= b)) continue;
-    const bytes = Buffer.byteLength(doc.raw.slice(0, children[first].position.start.offset));
+    const bytes = doc.bytes - Buffer.byteLength(doc.raw.slice(children[first].position.start.offset));
     choices.push({ line, firstBytes: bytes, remainingBytes: doc.bytes - bytes, title: doc.headings.find((h) => h.line === lineOf(node))?.title });
   }
   if (!choices.length) return null;

@@ -75,7 +75,7 @@ function expectedBoxes(sourceLinks, layout, coverPages) {
       const intent = source.target.startsWith('#') ? decodeURIComponent(source.target) : uri(source.target);
       if (target !== intent) throw new Error(`${label(source)}: Expected link to ${intent}, got ${target}.`);
     }
-    const link = { ...source, anchor, target, dest, matched: false, ...(footer ? { footer: true } : {}) };
+    const link = { ...source, anchor, target, dest, areas: [], ...(footer ? { footer: true } : {}) };
     for (const rect of rects) {
       const page = rect.page + coverPages;
       if (!pages.has(page)) pages.set(page, []);
@@ -95,7 +95,7 @@ function matchArea(annotation, candidates) {
     if (box.link.footer) {
       // Footer links have a single exact annotation. A URL match alone is insufficient.
       if (['x', 'y', 'width', 'height'].every((field) => Math.abs(annotation[field] - box[field]) < 0.01)) {
-        if (box.link.matched) throw new Error('Duplicate footer link on page ' + annotation.page + '.');
+        if (box.link.areas.length) throw new Error('Duplicate footer link on page ' + annotation.page + '.');
         return box.link;
       }
       continue;
@@ -108,6 +108,20 @@ function matchArea(annotation, candidates) {
     }
   }
   return best;
+}
+
+// Chromium can split one line into several annotations. Check their union at
+// the center of the line. Allow a quarter point for PDF coordinate rounding.
+function covered({ link, page, x, y, width, height }) {
+  const mid = y + height / 2;
+  const row = link.areas.filter((a) => a.page === page && a.y <= mid && mid <= a.y + a.height);
+  let edge = x;
+  for (const area of row.sort((a, b) => a.x - b.x)) {
+    if (area.x > edge + 0.25) break;
+    edge = Math.max(edge, area.x + area.width);
+    if (edge > x && edge >= x + width - 0.25) return true;
+  }
+  return false;
 }
 
 export function mapPdfLinks(doc, sourceLinks, layout, coverPages) {
@@ -124,16 +138,17 @@ export function mapPdfLinks(doc, sourceLinks, layout, coverPages) {
       issues.push(`No matching link for the PDF rectangle on page ${item.page} at ${item.x}, ${item.y}.`);
       continue;
     }
-    match.matched = true;
-    const { dest, matched, ...expected } = match;
+    const { dest, areas, ...expected } = match;
     const correct = dest
       ? item.destination === pdfName(dest.name) && item.destinationPage === dest.page + coverPages
       : item.uri === expected.target;
     if (!correct) issues.push(`${label({ ...item, ...expected })}: Incorrect PDF target. Expected ${expected.target}.`);
+    else areas.push(item);
     links.push({ ...expected, ...item });
   }
-  for (const boxes of pages.values()) for (const { link, page } of boxes) {
-    if (!link.matched) issues.push(`${label({ ...link, page })}: Missing PDF link to ${link.target}.`);
+  for (const boxes of pages.values()) for (const box of boxes) {
+    const { link, page } = box;
+    if (!covered(box)) issues.push(`${label({ ...link, page })}: Missing PDF link to ${link.target}.`);
   }
   if (issues.length) throw new Error([...new Set(issues)].join('\n'));
   return links;

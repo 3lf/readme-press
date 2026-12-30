@@ -1,7 +1,8 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { PDFDocument } from 'pdf-lib';
 import { linkInventory, runDiff } from './diff.mjs';
 import { resolveManifestPdfPath } from './manifest.mjs';
@@ -9,6 +10,7 @@ import { layoutChecks } from './proof-layout.mjs';
 import { cropArgs, textChecks } from './proof-text.mjs';
 import { readMap } from './source-map.mjs';
 
+const execute = promisify(execFile);
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const escape = (s) => s.replace(/[\x00-\x1f|<>]/gu, '_').replace(/([\[\]\\])/gu, '\\$1');
 const exists = (path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
@@ -46,7 +48,7 @@ async function input(file, quality, checks = 'layout') {
   return { pdf, map, quality: selected, entries: [...entries.values()], sizes: doc.getPages().map((p) => p.getSize()) };
 }
 
-function proofChecks(book, checks, pdfium) {
+async function proofChecks(book, checks, pdfium) {
   const findings = [];
   const add = (block, box, severity, code, detail, data) => {
     const { kind, file, line } = block;
@@ -65,7 +67,7 @@ function proofChecks(book, checks, pdfium) {
   }
 
   let layoutRegions = 0, textRegions = 0;
-  if (checks !== 'layout') textRegions = textChecks(book.entries, book.pdf, pdfium, add);
+  if (checks !== 'layout') textRegions = await textChecks(book.entries, book.pdf, pdfium, add);
   if (checks !== 'text') {
     layoutChecks(book.entries, book.sizes, add);
     layoutRegions = book.map.proof.fragments.length;
@@ -87,14 +89,16 @@ async function compareBuilds(original, revised, current, temp) {
   const source = (book) => JSON.stringify(book.map.blocks.map((b) => [b.file, b.kind, b.sha256]));
   const links = (book) => JSON.stringify(linkInventory(book.map.links));
   const minSize = (entry) => Math.min(...entry.fragments.map((box) => box.fontSize ?? Infinity));
+  // Blank lines change block IDs but leave the ordered source blocks intact.
+  const sameSource = source(previous) === source(current);
   const sizes = new Map(previous.entries.map((entry) => [entry.block.id, minSize(entry)]));
-  const reducedFonts = current.entries.filter((entry) => {
-    const size = sizes.get(entry.block.id);
+  const reducedFonts = current.entries.filter((entry, index) => {
+    const size = sameSource ? minSize(previous.entries[index]) : sizes.get(entry.block.id);
     return Number.isFinite(size) && minSize(entry) < size - 0.01;
   }).length;
   return {
     report: 'comparison/README.md', summary: diff.summary, reducedFonts,
-    sameSource: source(previous) === source(current), sameLinks: links(previous) === links(current),
+    sameSource, sameLinks: links(previous) === links(current),
   };
 }
 
@@ -122,14 +126,14 @@ function markdown(result) {
   return lines.join('\n') + '\n';
 }
 
-function writeReport(temp, pdf, result, crops) {
+async function writeReport(temp, pdf, result, crops) {
   const rules = new Set();
   for (const [i, finding] of result.findings.entries()) {
     if (finding.suggestion) rules.add(finding.suggestion);
     if (!crops || !finding.box || !finding.box.width || !finding.box.height) continue;
     const name = 'area-' + (i + 1);
     const args = ['-png', '-singlefile', ...cropArgs(finding.box, 12), pdf, join(temp, name)];
-    execFileSync('pdftoppm', args, { stdio: 'pipe', timeout: 30_000 });
+    await execute('pdftoppm', args, { timeout: 30_000 });
     finding.crop = name + '.png';
   }
   if (rules.size) writeFileSync(join(temp, 'suggestions.css'), [...rules].join('\n') + '\n');
@@ -146,7 +150,7 @@ export async function runProof({ manifestPath, quality, out, checks = 'all', pdf
   const target = out && resolve(out);
   if (target && exists(target)) throw new Error('Select a new report directory.');
   const book = await input(manifestPath, quality, checks);
-  const result = proofChecks(book, checks, pdfium);
+  const result = await proofChecks(book, checks, pdfium);
   let temp;
   try {
     if (target) {
@@ -160,7 +164,7 @@ export async function runProof({ manifestPath, quality, out, checks = 'all', pdf
           result.summary += ' The candidate changed the source, links or font size. Check the comparison.';
         }
       }
-      writeReport(temp, book.pdf, result, crops);
+      await writeReport(temp, book.pdf, result, crops);
     }
     if (digest(readFileSync(book.pdf)) !== book.map.pdfSha256) throw new Error('The PDF changed during proof checks.');
     if (target) {

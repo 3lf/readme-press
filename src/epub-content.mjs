@@ -11,7 +11,7 @@ const omit = new Set(['style', 'script', 'template', 'iframe', 'object', 'embed'
 const empty = new Set(['br', 'hr', 'wbr', 'img']);
 
 function address(href, chapter, index) {
-  if (href === '#rp-contents') return 'nav.xhtml#toc';
+  if (href === '#rp:contents' || (href === '#rp-contents' && !index.has('rp-contents'))) return 'nav.xhtml#toc';
   if (href.startsWith('#')) {
     const key = decodeURIComponent(href.slice(1));
     const target = chapter.targets.get(key) ?? index.get(key);

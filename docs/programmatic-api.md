@@ -42,6 +42,8 @@ const preview = await runShowcase({ configFile: 'showcase.json' });
   Arrays enable source maps by default. Set `sourceMap: true` for a single file.
 - Set `source` instead of `page` in `inspectSourceMap` to see the pages for one project-relative file.
   The result includes the matching blocks and link rectangles.
+  A link can wrap across several rectangles. Count each defined `anchor` once per map.
+  Count a rectangle without an anchor separately. Do not compare anchor numbers across maps.
 - [Compare the same quality](./diff.md) in two build directories. The result includes `report`, `summary` and `pages`.
   Use a new or empty directory for `out`.
 - [Preview README changes](./showcase.md) with a local JSON file. Set `write: true` only to apply the changes.
@@ -127,6 +129,22 @@ function sourceFiles(config: ReadmePressConfig): string[] {
   const { source } = validateConfig(config).config;
   if (typeof source === 'string') return [source];
   return source ?? ['README.md'];
+}
+```
+
+Both `ReadmePressConfig` and `LoadedConfig` now include a union.
+Replace `interface LocalConfig extends ReadmePressConfig` with an intersection to avoid TS2312.
+For a general config, check `structure` before a call to `selectBook` to avoid TS2345.
+A list of chapters can omit this field.
+
+```ts
+import { selectBook, type LoadedConfig, type ReadmePressConfig } from 'readme-press';
+
+type LocalConfig = ReadmePressConfig & { label: string };
+type LocalLoaded = LoadedConfig & { label: string };
+
+function selectChapters(tree: unknown, config: LocalConfig | LocalLoaded) {
+  if (config.structure) return selectBook(tree, config.structure);
 }
 ```
 

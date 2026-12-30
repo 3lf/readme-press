@@ -155,9 +155,9 @@ export function indexDocument(tree, source, slugger, rawHtml, hidden) {
   const nodes = [];
   // GitHub allocates names before we remove the headings that appear only online.
   const names = new Map();
-  for (const node of tree.children) {
-    if (node.type === 'heading') names.set(node, slugger.slug(text(node, { includeHtml: false }).trim()));
-  }
+  visit(tree, 'heading', (node) => {
+    names.set(node, slugger.slug(text(node, { includeHtml: false }).trim()));
+  });
   tree.children = tree.children.filter((node) => !hidden.has(node));
   expandReferences(tree);
   for (const node of tree.children) {
@@ -167,12 +167,6 @@ export function indexDocument(tree, source, slugger, rawHtml, hidden) {
       continue;
     }
     if (node.type === 'heading') {
-      const name = names.get(node);
-      node.data = { ...node.data, bookSlug: `s-${fileId}-${name}` };
-      for (const key of source.webHeadings.get(node)) {
-        if (anchors.has(key)) throw new Error(`${source.file}:${node.position.start.line}: Duplicate anchor #${key}`);
-        anchors.set(key, node.data.bookSlug);
-      }
       aliases.length = 0;
     } else if (aliases.length && node.type !== 'html') {
       throw new Error(`${source.file}:${node.position.start.line}: Place #${aliases[0]} before a heading.`);
@@ -186,6 +180,14 @@ export function indexDocument(tree, source, slugger, rawHtml, hidden) {
   }
   // Do not append the next file's HTML preamble to the previous chapter.
   tree.children = nodes.slice(nodes.indexOf(first));
+  // A heading in a quote or list also has a printed target.
+  visit(tree, 'heading', (node) => {
+    node.data = { ...node.data, bookSlug: `s-${fileId}-${names.get(node)}` };
+    for (const key of source.webHeadings.get(node)) {
+      if (anchors.has(key)) throw new Error(`${source.file}:${node.position.start.line}: Duplicate anchor #${key}`);
+      anchors.set(key, node.data.bookSlug);
+    }
+  });
   return { ...source, anchors };
 }
 
@@ -212,14 +214,14 @@ export function resolveBookLink(href, ctx, line) {
   const ref = href.split(/[?#]/u, 1)[0];
   const local = !ref;
   const target = local ? { path: ctx.document.path, exists: true } : resolveContainedSource({
-    baseDirectory: ctx.sourceDir,
+    baseDirectory: ctx.sourceDir ?? dirname(ctx.document.path),
     projectRoot: ctx.projectRoot,
     reference: ref,
     label: `${location}: Link path`,
   });
   if (!target.exists) throw new Error(`${location}: Missing local link target ${ref}.`);
   const { path } = target;
-  const doc = ctx.documents.get(path);
+  const doc = ctx.documents?.get(path);
   if (!doc) {
     const file = portable(relative(ctx.repositoryRoot ?? realpathSync(ctx.projectRoot), path))
       .split('/').map(encodeURIComponent).join('/');

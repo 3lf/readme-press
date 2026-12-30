@@ -133,7 +133,9 @@ ${rows}
     .join('\n');
 
   const numberedChapterCount = chapters.filter((chapter) => !chapter.isIntroduction).length;
-  return `<nav class="book-toc" role="doc-toc"${Array.isArray(config.source) ? ' id="rp-contents"' : ''}>
+  // A colon cannot occur in a generated single-file heading ID.
+  const target = Array.isArray(config.source) ? 'rp-contents' : config.sourceMap ? 'rp:contents' : '';
+  return `<nav class="book-toc" role="doc-toc"${target ? ` id="${target}"` : ''}>
   <header class="toc-intro">
     <p class="toc-eyebrow">${escapeHtmlText(labels.tocEyebrow)}</p>
     <div class="toc-head">${escapeHtmlText(labels.tocTitle)}</div>

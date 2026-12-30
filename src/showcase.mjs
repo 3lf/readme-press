@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { escapeHtmlAttribute as attr, escapeHtmlText as text } from './html.mjs';
 import { resolveContainedSource } from './paths.mjs';
 import { resolveManifestPdfPath } from './manifest.mjs';
+import { normalizeReleaseVersion } from './release.mjs';
 import { renderShowcase } from './showcase-art.mjs';
 
 const start = '<!-- readme-press:showcase:start -->';
@@ -75,7 +76,7 @@ function publishedUrl(receipt, manifest, artifact) {
   if (!receipt) return null;
   const { repository, releaseVersion } = manifest;
   if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/u.test(repository?.url)
-    || !/^v\d+\.\d+\.\d+(?:-[\w.-]+)?$/u.test(releaseVersion)) {
+    || normalizeReleaseVersion(releaseVersion) !== releaseVersion) {
     throw new Error('Use a GitHub release manifest with a version tag.');
   }
   const url = `${repository.url}/releases/download/${releaseVersion}/${encodeURIComponent(basename(artifact.pdf))}`;

@@ -30,7 +30,15 @@ npm ci
 node bin/readme-press.mjs epub --config examples/starter/readme-press.config.mjs --out starter.epub
 ```
 
-For your own book, use `node bin/readme-press.mjs` in place of `npx readme-press` in the guides.
+For a separate book, put `my-book` beside this `readme-press` checkout.
+Run the commands from `my-book`. Use the checkout CLI in place of `npx readme-press` in the guides.
+
+```sh
+node "$PWD/../readme-press/bin/readme-press.mjs" epub --config book.mjs --out book.epub
+```
+
+In `my-book/book.mjs`, import helpers from the same checkout.
+For example, use `import { defineConfig } from '../readme-press/src/index.mjs';`.
 
 - **Organize the chapters.** [Use the order in your README](./docs/sources.md). [Check file sizes, images and links](./docs/github.md) before you push. Preview a chapter split in a separate folder.
 - **Check the examples.** [Compare code and recorded output](./docs/content.md) without a new run. Add notes below the code and typeset equations. [Check exercise links and build a bilingual index](./docs/study.md).

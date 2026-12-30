@@ -116,6 +116,7 @@ export function checkRecordings(config, ctx) {
   }
   for (const [path, hash] of ctx.recordings?.inputs ?? []) {
     if (digest(readFileSync(path)) !== hash) throw new Error('A recording changed during the build. Retry with stable files.');
+    ctx.exampleReads?.push({ path, sha256: hash });
     ctx.snippetFiles.add(path);
   }
 }

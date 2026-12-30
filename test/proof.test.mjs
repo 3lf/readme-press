@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { parseCliArgs } from '../src/cli.mjs';
 import { validateConfig } from '../src/config.mjs';
-import { checkExtractedText, codeLayout } from '../src/proof-text.mjs';
+import { checkExtractedText, codeLayout, textChecks } from '../src/proof-text.mjs';
 import { layoutChecks } from '../src/proof-layout.mjs';
 import { runProof } from '../src/proof.mjs';
 
@@ -42,6 +42,16 @@ test('text checks preserve joiners, mixed numbers and Python indentation', () =>
   const mixed = 'الف 1\n\nب 2';
   assert.equal(compare(mixed, mixed, null, 'code'), undefined);
   assert.deepEqual(compare(mixed, 'الف 1', null, 'code'), ['TEXT_MISMATCH', 'error']);
+});
+
+test('text extraction leaves the event loop available and propagates a missing PDF', async () => {
+  const entries = [{
+    block: { kind: 'heading' }, expected: 'Title',
+    fragments: [{ page: 1, x: 0, y: 0, width: 100, height: 20, text: 'Title' }],
+  }];
+  const pending = textChecks(entries, 'missing-proof-input.pdf', false, assert.fail);
+  assert.ok(pending instanceof Promise);
+  await assert.rejects(pending, /pdftotext/u);
 });
 
 test('page boundaries preserve code indentation, blank lines and mid-line splits', () => {

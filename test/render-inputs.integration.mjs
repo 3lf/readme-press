@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import puppeteer from 'puppeteer';
 import sharp from 'sharp';
 import { runBuild } from '../src/build.mjs';
 import { loadConfig } from '../src/config.mjs';
@@ -92,6 +94,54 @@ function saveConfig(temporary, config) {
   writeFileSync(configFile, `export default ${JSON.stringify(config, null, 2)};\n`);
   return configFile;
 }
+
+test('the manifest keeps source order and tracks both paths of one rendered figure', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'press-ordered-inputs-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = minimalBook(root);
+  delete config.structure;
+  config.source = ['second.md', 'first.md'];
+  const image = await sharp({ create: { width: 16, height: 16, channels: 3, background: 'blue' } }).png().toBuffer();
+  const markdown = ['# A\n\nA small chapter.\n\n![A](a.png)', '\uFEFF# B\r\n\r\n![B](b.png)\n\n![Again](a.png)'];
+  for (const [i, file] of config.source.entries()) writeFileSync(join(root, file), markdown[i]);
+  for (const name of ['a.png', 'b.png']) writeFileSync(join(root, name), image);
+  const options = { configFile: saveConfig(root, config), quality: 'normal' };
+  const manifest = await runBuild(options);
+  assert.equal(manifest.optimizedFigures.length, 1);
+  assert.equal(manifest.renderInputs.assets.images.length, 2);
+  assert.equal(manifest.source, join(root, 'second.md'));
+  assert.deepEqual(manifest.sources, config.source.map((file) => join(root, file)));
+  const joined = manifest.sources.map((file) => readFileSync(file, 'utf8')).join('\n\n');
+  assert.equal(manifest.sourceSha256, createHash('sha256').update(joined).digest('hex'));
+  await runQa(options);
+  writeFileSync(join(root, 'a.png'), 'changed');
+  await assert.rejects(runQa(options), /stale build/u);
+});
+
+test('the initial fingerprint rejects a save after source, example or recording validation', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'press-early-edit-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = minimalBook(root);
+  config.examples = { root: '.', ref: 'v1.0.0', recordings: 'out.json' };
+  const options = { configFile: saveConfig(root, config), quality: 'normal' };
+  writeFileSync(join(root, 'README.md'), [
+    '# Introduction', '# Contents', '# Building a reliable book', '<!-- src: a.py -->',
+    '```python\nprint(1)\n```', '<!-- out: run -->', '```text\n1\n```',
+  ].join('\n\n'));
+  // The first Chrome probe runs in preflight. The second precedes the file fingerprint.
+  const executablePath = puppeteer.executablePath.bind(puppeteer);
+  for (const file of ['a.py', 'out.json', 'README.md']) {
+    writeFileSync(join(root, 'a.py'), 'print(1)');
+    writeFileSync(join(root, 'out.json'), '{"run":["1"]}');
+    let probes = 0;
+    const probe = t.mock.method(puppeteer, 'executablePath', (...args) => {
+      if (++probes === 2) writeFileSync(join(root, file), 'changed');
+      return executablePath(...args);
+    });
+    await assert.rejects(runBuild(options), /Render inputs changed during build/u);
+    probe.mock.restore();
+  }
+});
 
 test('QA rejects an old PDF after only the source mode or a root changes', { timeout: 180_000 }, async (t) => {
   const checkout = mkdtempSync(join(tmpdir(), 'readme-press-roots-'));

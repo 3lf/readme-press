@@ -178,10 +178,13 @@ test('proof catches clipped code and compares a bounded style repair without a s
   assert.equal(next.comparison.reducedFonts, 0);
   assert.ok(existsSync(join(root, 'next', next.comparison.report)));
   assert.equal(readFileSync(source, 'utf8'), text);
+  // Move the code to a different line without changing its source text.
+  writeFileSync(source, text.replace('~~~python', '\n~~~python'));
   const reduced = await build('small', css + '\n.codeblock pre { font-size: 5pt !important; }');
   const smaller = await runProof({ manifestPath: reduced, checks: 'layout', out: join(root, 'small-report'), compare: revised });
   assert.equal(smaller.ok, false);
-  assert.ok(smaller.comparison.reducedFonts > 0);
+  assert.equal(smaller.comparison.sameSource, true);
+  assert.equal(smaller.comparison.reducedFonts, 1);
   appendFileSync(join(root, 'revised/book.pdf'), ' ');
   await assert.rejects(runProof({ manifestPath: revised }), /does not match/u);
 });

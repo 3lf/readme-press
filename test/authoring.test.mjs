@@ -239,13 +239,17 @@ test('study harvests Persian glossary rows and question pairs without a second s
 });
 
 test('study checks declared terms, source hashes and the selected PDF before it prints pages', async (t) => {
-  const source = '# One\n\n# Two';
+  const source = '\uFEFF# One\n\n# Two';
   const p = project(t, { 'book.md': source });
   const digest = (value) => createHash('sha256').update(value).digest('hex');
   const pdf = 'example PDF';
   const map = JSON.stringify({
     version: 1, pdfSha256: digest(pdf), pageCount: 3, pageLabels: ['Cover', '۱', '۲'],
-    blocks: [1, 3].map((line, i) => ({ file: 'book.md', line, kind: 'heading', pages: [i + 2] })),
+    blocks: [
+      { file: 'book.md', line: 1, kind: 'heading', pages: [2] },
+      { file: 'book.md', line: 3, kind: 'heading', pages: [2, 3],
+        boxes: [{ page: 2, width: 30, height: 0 }, { page: 3, width: 30, height: 10 }] },
+    ],
   });
   p.put('dist/map.json', map);
   p.put('dist/book.pdf', pdf);
@@ -258,6 +262,7 @@ test('study checks declared terms, source hashes and the selected PDF before it 
     terms: [{ term: '<em>x</em>|', aliases: ['X'], explanation: 'book.md#one', example: 'book.md#two' }],
   });
   const report = await runStudy(options);
+  assert.equal(report.terms[0].explanation.page, 2);
   assert.match(report.markdown, /&lt;em&gt;x&lt;\/em&gt;\\\|/u);
   assert.match(report.markdown, /\[Example \(۲\)\]/u);
   p.put('dist/book.pdf', 'changed');
@@ -273,4 +278,35 @@ test('CLI emits a structured report and exits with failure for broken links', (t
   assert.equal(cli.status, 1);
   assert.equal(JSON.parse(cli.stdout).diagnostics[0].line, 1);
   assert.match(cli.stderr, /Missing anchor/u);
+});
+
+test('a split preserves initial BOMs, exact byte counts and edited links', async (t) => {
+  const first = '\uFEFF# Intro\r\n\r\n[Next](#next)\r\n\r\n';
+  const p = project(t, { 'book.md': first + '# Next', 'index.md': '\uFEFF[Next](book.md#next)' });
+  const report = await runGithub({ ...p.config(), split: 'book.md', out: p.path('out') });
+  assert.equal(report.plans[0].firstBytes, Buffer.byteLength(first));
+  assert.equal(report.plans[0].remainingBytes, 6);
+  assert.ok(p.read('out/book.md').startsWith(first.replace('#next', 'book-2.md#next')));
+  assert.equal(p.read('out/index.md'), '\uFEFF[Next](book-2.md#next)');
+});
+
+test('study resolves alias links but cannot reuse an answer as a hint or share hints', async (t) => {
+  const p = project(t, { 'lesson.md': [
+    '# Question', '', '[Answer](#a) [Hint](#h)', '',
+    '<a id="h"></a>', '', '# Hint', '', 'Read the guide.', '',
+    '<a id="a"></a>', '', '# Answer', '', '[Back](#question)', '',
+    '# Second', '', '[Answer](#solution) [Hint](#h)', '', '# Solution', '', '[Back](#second)',
+  ].join('\n') });
+  const exercise = { question: 'lesson.md#question', answer: 'lesson.md#answer', hint: 'lesson.md#hint' };
+  const ok = await runStudy(p.config({ exercises: [exercise] }));
+  assert.equal(ok.ok, true);
+  assert.equal(ok.exercises[0].answer.href, exercise.answer);
+  for (const exercises of [
+    [{ ...exercise, hint: 'lesson.md#a' }],
+    [exercise, { question: 'lesson.md#second', answer: 'lesson.md#solution', hint: 'lesson.md#h' }],
+  ]) {
+    const result = await runStudy(p.config({ exercises }));
+    assert.deepEqual(result.diagnostics.map((issue) => issue.code), ['EXERCISE']);
+    assert.equal(result.markdown, '');
+  }
 });
