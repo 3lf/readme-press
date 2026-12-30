@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -180,7 +181,12 @@ export async function runShowcase({ configFile, write = false } = {}) {
   const config = settings.parse(JSON.parse(readFileSync(path, 'utf8')));
   const readme = output(root, config.readme);
   if (!/\.md$/iu.test(readme)) throw new Error('The showcase target must be a Markdown file.');
-  const source = readFileSync(readme, 'utf8');
+  const original = readFileSync(readme);
+  if (!isUtf8(original)) throw new Error('Save the README as UTF-8 before you run showcase.');
+  // Remark excludes the initial byte order mark from its offsets.
+  const decoded = original.toString('utf8');
+  const mark = decoded.match(/^\uFEFF*/u)[0];
+  const source = decoded.slice(mark.length);
   const [left, right] = boundaries(source);
   const manual = source.slice(0, left) + source.slice(right);
   if (/\b(?:id|name)\s*=\s*["']?(?:user-content-)?readme-press-pdf-\d+/iu.test(manual)) {
@@ -216,8 +222,8 @@ export async function runShowcase({ configFile, write = false } = {}) {
     if (source !== next) {
       const temp = `${readme}.${randomUUID()}.tmp`;
       try {
-        writeFileSync(temp, next, { flag: 'wx', mode: statSync(readme).mode });
-        if (readFileSync(readme, 'utf8') !== source) throw new Error('The README changed. Run showcase again.');
+        writeFileSync(temp, mark + next, { flag: 'wx', mode: statSync(readme).mode });
+        if (!readFileSync(readme).equals(original)) throw new Error('The README changed. Run showcase again.');
         renameSync(temp, readme);
       } finally { rmSync(temp, { force: true }); }
     }

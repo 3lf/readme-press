@@ -1,7 +1,6 @@
 import type {
   BuildManifest,
   BuildOptions,
-  Diagnostic,
   LoadedConfig,
   QaOptions,
   ReadmePressConfig,
@@ -11,6 +10,7 @@ import type {
 } from './types.d.ts';
 
 export type * from './types.d.ts';
+export { defineConfig, loadConfig, validateConfig } from './config.js';
 
 export declare class ReadmePressError extends Error {
   readonly code: string;
@@ -24,23 +24,15 @@ export declare class ReadmePressError extends Error {
   });
 }
 
-/** Preserve config inference while authoring a trusted JavaScript or TypeScript config. */
-export declare function defineConfig<T extends ReadmePressConfig>(config: T): T;
-/** Validate config types and report or reject unknown core keys. */
-export declare function validateConfig(
-  value: unknown,
-  options?: { strict?: boolean },
-): { config: ReadmePressConfig; diagnostics: Diagnostic[] };
-/** Execute, validate, normalize, and resolve a README Press config file. */
-export declare function loadConfig(configFile?: string, cwd?: string): Promise<LoadedConfig>;
 /** Build and publish one or all PDF editions through manifest-last, per-file replacement. */
 export declare function runBuild(options?: BuildOptions): Promise<BuildManifest>;
 /** Verify the manifest, PDF containers, content, rendering, and project-specific gates. */
 export declare function runQa(options?: QaOptions): Promise<{ failures: 0; manifest: BuildManifest }>;
+type TocPath = string | (typeof globalThis extends { URL: { prototype: infer U } } ? U : never);
 /** Read local chapter links from a Markdown list in their document order. */
-export declare function sourcesFromToc(path: string | URL, options?: {
-  configRoot?: string | URL;
-  projectRoot?: string | URL;
+export declare function sourcesFromToc(path: TocPath, options?: {
+  configRoot?: TocPath;
+  projectRoot?: TocPath;
 }): string[];
 /** Find source blocks and links for a PDF page or project-relative file. */
 export declare function inspectSourceMap(options: {

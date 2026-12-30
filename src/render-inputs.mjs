@@ -64,6 +64,9 @@ function treeFiles(root) {
 function renderConfig(config, releaseVersion) {
   return {
     sources: config.sourcePaths,
+    sourceMode: Array.isArray(config.source) ? 'array' : 'single',
+    contentRoot: config.contentRoot,
+    repositoryRoot: config.repositoryRoot ?? config.contentRoot,
     sourceMap: config.sourceMap,
     math: config.math,
     examples: config.examples,

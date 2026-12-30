@@ -78,15 +78,16 @@ function sourceCaption(marker, node, config, ctx, line) {
   });
   if (!exists || !statSync(path).isFile()) throw new Error(`Missing example file "${reference}".`);
   const region = regionLines(readFileSync(path, 'utf8'), name);
-  if (mode === 'exact' && region.text !== node.value) throw new Error('The example differs from the source.');
-  if (mode === 'excerpt' && !matchesExcerpt(region.text, node.value)) {
+  const example = node.value.replace(/\r\n?/gu, '\n');
+  if (mode === 'exact' && region.text !== example) throw new Error('The example differs from the source.');
+  if (mode === 'excerpt' && !matchesExcerpt(region.text, example)) {
     throw new Error('The excerpt must match the source in order. Use ... on a separate line for a gap.');
   }
   const url = new URL(config.repository.url);
   if (!['https:', 'http:'].includes(url.protocol) || url.search || url.hash || url.username || url.password) {
     throw new Error('Use the HTTP or HTTPS repository URL without credentials, query or fragment.');
   }
-  const file = relative(projectRoot, path).split(sep).map(encodeURIComponent).join('/');
+  const file = relative(config.repositoryRoot ?? projectRoot, path).split(sep).map(encodeURIComponent).join('/');
   const href = `${url.href.replace(/\/$/u, '')}/blob/${ref}/${file}#L${region.start}-L${region.end}`;
   const labels = config.metadata?.language?.startsWith('fa')
     ? { excerpt: 'گزیده', educational: 'مثال آموزشی' }

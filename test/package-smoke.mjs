@@ -153,7 +153,7 @@ if (new ReadmePressError('x', { code: 'ERR_TEST' }).code !== 'ERR_TEST') throw n
 `);
   run(process.execPath, ['api-smoke.mjs']);
 
-  writeFileSync(join(consumer, 'consumer.ts'), `import { runBuild, validateConfig, type BuildManifest } from 'readme-press';
+  writeFileSync(join(consumer, 'consumer.ts'), `import { runBuild, sourcesFromToc, validateConfig, type BuildManifest } from 'readme-press';
 import { defineConfig, type ReadmePressConfig } from 'readme-press/config';
 const config = defineConfig({
   metadata: { title: 'Typed', author: 'Author', edition: 'First' },
@@ -165,12 +165,15 @@ const config = defineConfig({
   },
 }) satisfies ReadmePressConfig;
 validateConfig(config);
+sourcesFromToc('README.md', { configRoot: '.', projectRoot: '.' });
 const result: Promise<BuildManifest> = runBuild({ quality: 'normal' });
 void result;
 `);
   writeFileSync(join(consumer, 'tsconfig.json'), `${JSON.stringify({
     compilerOptions: {
       target: 'ES2022',
+      lib: ['ES2022'],
+      types: [],
       module: 'NodeNext',
       moduleResolution: 'NodeNext',
       strict: true,

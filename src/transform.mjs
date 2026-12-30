@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, extname } from 'node:path';
-import { chapterList, indexDocument, markSourceBlocks, removeWebParts, resolveBookLink, transformFiles } from './sources.mjs';
+import { chapterList, indexDocument, markSourceBlocks, resolveBookLink, transformFiles } from './sources.mjs';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
@@ -293,9 +293,13 @@ export class GithubSlugger {
   constructor() { this.counts = new Map(); }
   slug(text) {
     const base = githubSlugChars(text);
-    const n = this.counts.get(base) ?? 0;
-    this.counts.set(base, n + 1);
-    return n === 0 ? base : `${base}-${n}`;
+    // A literal "Intro 1" and a repeated "Intro" both request "intro-1".
+    let name = base;
+    let suffix = this.counts.get(base) ?? 0;
+    while (this.counts.has(name)) name = `${base}-${++suffix}`;
+    this.counts.set(base, suffix);
+    if (name !== base) this.counts.set(name, 0);
+    return name;
   }
 }
 
@@ -517,10 +521,25 @@ function renderImages(root, ctx) {
     const marker = node.data?.sourceId ? ` data-rp-block="${node.data.sourceId}"` : '';
     const dims = size ? ` width="${size.width}" height="${size.height}"` : '';
     const alt = escapeHtmlAttribute(node.alt || ctx.labels?.imageAlt || 'Image');
-    parent.children[index] = {
-      type: 'html',
-      value: `<figure class="diagram${tall}${special}"${marker}><img src="${image.normalUrl}"${imageDataAttributes(image)}${dims} alt="${alt}"></figure>`,
-    };
+    const linked = parent.type === 'link' || parent.type === 'linkReference';
+    const inline = linked && parent.children.length > 1;
+    const classes = `diagram${tall}${special}`;
+    const inlineAttrs = inline ? ` class="${escapeHtmlAttribute(classes)}"${marker}` : '';
+    const img = `<img${inlineAttrs} src="${image.normalUrl}"${imageDataAttributes(image)}${dims} alt="${alt}">`;
+    if (linked) {
+      // A figure inside an anchor can split the anchor during HTML repair.
+      // Keep mixed text and images inline. Wrap a standalone link in a figure.
+      parent.children[index] = { type: 'html', value: img };
+      if (!inline) {
+        const link = { ...parent };
+        parent.type = 'figure';
+        parent.data = { hName: 'figure', hProperties: { className: classes } };
+        if (node.data?.sourceId) parent.data.hProperties['data-rp-block'] = node.data.sourceId;
+        parent.children = [link];
+      }
+    } else {
+      parent.children[index] = { type: 'html', value: `<figure class="${classes}"${marker}>${img}</figure>` };
+    }
   });
 }
 
@@ -620,7 +639,57 @@ const ICONS = {
 
 /* ---------------- hast-level passes ---------------- */
 
-function hastPasses(tree, ctx) {
+// Remark appends "-2" to the second use of a note. Give each label a
+// numeric key so a label such as "x-2" cannot take the return link for "x".
+function numberFootnoteLabels(root) {
+  const keys = new Map();
+  visit(root, ['footnoteReference', 'footnoteDefinition'], (node) => {
+    const label = node.identifier.toUpperCase();
+    if (!keys.has(label)) keys.set(label, String(keys.size + 1));
+    node.identifier = keys.get(label);
+  });
+}
+
+// Resolve Remark's links while author HTML is still raw text. A manual
+// list can use the same IDs and attributes as the generated footnotes.
+function indexFootnotes(tree, chapterNumber, headings) {
+  const section = tree.children.find((node) => node.tagName === 'section' && node.properties.dataFootnotes !== undefined);
+  const definitions = section?.children.find((node) => node.tagName === 'ol');
+  if (!definitions) return;
+  const targets = new Map();
+  const links = [];
+  // In single-file books, a heading can already use the proposed ID.
+  const unique = (id) => {
+    while (headings.has(id)) id += '-note';
+    return id;
+  };
+  const prefix = `rp-footnotes-${chapterNumber}`;
+  const label = unique(prefix);
+  visit(tree, 'element', ({ tagName, properties }, _, parent) => {
+    const id = properties?.id;
+    if (parent === section && tagName === 'h2' && id === 'footnote-label') {
+      properties.id = label;
+      return;
+    }
+    if (tagName === 'a' && properties.dataFootnoteBackref !== undefined) {
+      links.push(properties);
+      return;
+    }
+    if (tagName === 'a' && properties?.dataFootnoteRef !== undefined) {
+      links.push(properties);
+      properties.ariaDescribedBy = [label];
+    } else if (parent !== definitions || tagName !== 'li') return;
+    properties.id = unique(`${prefix}-${targets.size + 1}`);
+    targets.set('#' + id, '#' + properties.id);
+  });
+  for (const link of links) {
+    if (!targets.has(link.href)) throw new Error(`No printed target for ${link.href}`);
+    link.href = targets.get(link.href);
+  }
+  return new Set(targets.values());
+}
+
+function hastPasses(tree, ctx, footnotes) {
   // 0) answer disclosures are useful on GitHub, but native <details> is
   // collapsed by print engines and can emit a stray "Details" continuation
   // label when its contents cross a page. Turn it into an ordinary printable
@@ -672,7 +741,12 @@ function hastPasses(tree, ctx) {
   visit(tree, 'element', (node, index, parent) => {
     if (node.tagName !== 'a' || !parent) return;
     const href = node.properties?.href ?? '';
-    if (ctx.documents) {
+    const footnoteLink = node.properties?.dataFootnoteRef !== undefined
+      || node.properties?.dataFootnoteBackref !== undefined;
+    if (footnoteLink && footnotes?.has(href)) return;
+    if (ctx.expectedLinks && href.startsWith('//')) {
+      node.properties.href = new URL(href, ctx.repository.url).href;
+    } else if (ctx.documents) {
       const line = node.properties?.dataRpLine ?? node.position?.start?.line;
       node.properties.href = resolveBookLink(href, ctx, line);
     } else if (typeof href === 'string' && ['CONTRIBUTING.md', './CONTRIBUTING.md'].includes(href)) {
@@ -927,6 +1001,7 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     documentDirection: config.metadata?.direction ?? 'rtl',
     mermaid: config.mermaid,
     projectRoot: config.contentRoot ?? config.projectRoot,
+    repositoryRoot: config.repositoryRoot,
     rawHtml: config.security?.rawHtml ?? securityDefaults.rawHtml,
     network: normalizeNetworkPolicy(
       config.security?.network ?? securityDefaults.network,
@@ -956,9 +1031,8 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     const parser = unified().use(remarkParse).use(remarkGfm);
     const tree = config.math ? content.parseContent(parser, source.text, config) : parser.parse(source.text);
     ctx.sourceFile = source.file;
-    if (multi) removeWebParts(tree, source.file);
-    if (config.examples) content.bindSnippets(tree, config, ctx);
     const doc = multi ? indexDocument(tree, source, new GithubSlugger(), ctx.rawHtml) : source;
+    if (config.examples) content.bindSnippets(tree, config, ctx);
     if (multi) ctx.documents.set(source.path, doc);
     for (const node of tree.children) {
       mdast.children.push(node);
@@ -984,8 +1058,8 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
     applyRawHtmlPolicy(root, ctx);
     cleanedChapters.push({ chapter, root, subheadings, source });
   }
+  if (multi || config.sourceMap) ctx.printedHeadings = new Set(ctx.headings.map((h) => h.slug));
   if (multi) {
-    ctx.printedHeadings = new Set(ctx.headings.map((h) => h.slug));
     for (const doc of ctx.documents.values()) {
       doc.firstPrinted = [...doc.anchors.values()].find((slug) => ctx.printedHeadings.has(slug));
     }
@@ -1010,19 +1084,23 @@ export async function transformReadme(markdown, config, ctxExtra = {}) {
   }
 
   // pass 3: mdast → hast → html per chapter
-  const processor = unified()
+  const markdownProcessor = unified()
     .use(remarkParse)
     .use(remarkGfm)
-    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(remarkRehype, { allowDangerousHtml: true });
+  const processor = unified()
     .use(rehypeRaw)
     .use(rehypeStringify, { allowDangerousHtml: true });
 
   const rendered = [];
   for (const { chapter, root, subheadings, source } of cleanedChapters) {
     selectSource(source);
-    const hast = await processor.run(root);
+    if (multi || config.sourceMap) numberFootnoteLabels(root);
+    const elements = await markdownProcessor.run(root);
+    const footnotes = ctx.printedHeadings && indexFootnotes(elements, chapter.number, ctx.printedHeadings);
+    const hast = await processor.run(elements);
     registerRawHtmlImages(hast, ctx);
-    hastPasses(hast, ctx);
+    hastPasses(hast, ctx, footnotes);
     // pull the h1 out — the chapter opener renders it
     let title = '';
     let titleSlug = null;

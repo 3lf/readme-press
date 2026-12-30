@@ -1097,7 +1097,8 @@ figure.diagram {
 }
 /* diagrams are <img> on purpose: inline SVG breaks in Vivliostyle RTL flow
    (clipping, dropped markers, mirroring) */
-figure.diagram img { max-width: 100%; height: auto; }
+figure.diagram img,
+a > img.diagram { max-width: 100%; height: auto; }
 figure.diagram--agent-loop {
   max-width: 96mm;
   margin: 2.5mm auto;
@@ -1114,7 +1115,8 @@ figure.diagram--tall {
   padding-block: 2.5mm;
   margin-block: 3.5mm;
 }
-figure.diagram--tall img {
+figure.diagram--tall img,
+a > img.diagram--tall {
   width: auto;
   max-width: 100%;
   max-height: 142mm;

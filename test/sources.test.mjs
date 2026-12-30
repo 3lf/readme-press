@@ -77,6 +77,149 @@ test('duplicate targets, absent headings and unclosed regions fail with a source
   await assert.rejects(run(), /book.md.*level-one/u);
 });
 
+test('a hidden heading reserves its GitHub fragment without a printed target', async (t) => {
+  const { run, put } = await setup(t, {
+    'a.md': '# See also\n\n[Read](b.md#intro-1)',
+    'b.md': '# Title\n\n<!-- web-only:start -->\n\n## Intro\n\n<!-- web-only:end -->\n\n## Intro',
+  });
+  const { chapters, expectedLinks } = await run();
+  const [intro] = chapters[1].subheadings;
+  assert.match(intro.slug, /-intro-1$/u);
+  assert.equal(expectedLinks[0].target, '#' + intro.slug);
+  put('a.md', '# See also\n\n[Read](b.md#intro)');
+  await assert.rejects(run(), /a.md:3: No printed target for b.md#intro/u);
+});
+
+test('literal and generated heading suffixes reserve their final names in source order', async (t) => {
+  const { run, put } = await setup(t, {
+    'a.md': '# Links\n\n[One](b.md#intro-1) [Two](b.md#intro-2) [Three](b.md#intro-2-1)',
+    'b.md': [
+      '# Title', '', '<!-- web-only:start -->', '', '## Intro', '', '<!-- web-only:end -->', '',
+      '## Intro 1', '', '## Intro', '', '## Intro 2',
+    ].join('\n'),
+  });
+  const { chapters, expectedLinks } = await run();
+  const headings = chapters[1].subheadings.map((heading) => heading.slug);
+  assert.deepEqual(headings.map((slug) => slug.slice(slug.indexOf('intro'))), ['intro-1', 'intro-2', 'intro-2-1']);
+  assert.deepEqual(expectedLinks.map((link) => link.target), headings.map((slug) => '#' + slug));
+  put('a.md', '# Links\n\n[Hidden](b.md#intro)');
+  await assert.rejects(run(), /No printed target for b.md#intro/u);
+});
+
+test('a linked image has one source occurrence and keeps its title and variants', async (t) => {
+  const { run, put } = await setup(t, {
+    'a.md': '# One\n\n[![Diagram](plot.png)](b.md "Read more")',
+    'b.md': '# Two',
+  });
+  put('plot.png', 'test image');
+  const { chapters, expectedLinks } = await run();
+  assert.deepEqual(expectedLinks, [{ target: '#' + chapters[1].slug, file: 'a.md', line: 3 }]);
+  const { normal, high } = chapters[0].htmlByQuality;
+  assert.match(normal, /<figure [^>]*><a [^>]*title="Read more"[^>]*><img [^>]*\.jpg"[^>]*><\/a><\/figure>/u);
+  assert.match(high, /<img [^>]*\.png"/u);
+});
+
+test('two chapters can reuse a footnote label and link back to each reference', async (t) => {
+  const { run } = await setup(t, {
+    'one.md': '# One\n\nA[^آزمون] and B[^آزمون].\n\n[^آزمون]: First.',
+    'two.md': '# Two\n\nC[^آزمون].\n\n[^آزمون]: Second.',
+  });
+  const { chapters, expectedLinks } = await run();
+  const seen = new Set();
+  for (const [i, file] of ['one.md', 'two.md'].entries()) {
+    const ids = [...chapters[i].html.matchAll(/ id="([^"]+)"/gu)].map((m) => m[1]);
+    for (const id of ids) {
+      assert.ok(!seen.has(id), id);
+      seen.add(id);
+    }
+    const targets = expectedLinks.filter((link) => link.file === file).map((link) => link.target.slice(1));
+    const references = [...chapters[i].html.matchAll(/<a [^>]*id="([^"]+)"[^>]*data-footnote-ref/gu)].map((m) => m[1]);
+    const note = chapters[i].html.match(/<li id="([^"]+)"/u)[1];
+    assert.equal(references.length, i === 0 ? 2 : 1);
+    assert.deepEqual(targets, [...references.map(() => note), ...references]);
+  }
+});
+
+test('ordinary heading links do not select footnote definitions or return anchors', async (t) => {
+  const { run, put } = await setup(t, {
+    'one.md': [
+      '# One', '', '[Topic](#user-content-fn-1) [Back](#user-content-fnref-1) A[^1].', '',
+      '## User content fn 1', '', '<a id="user-content-fnref-1"></a>', '', '## Return topic', '', '[^1]: Note.',
+    ].join('\n'),
+  });
+  const { chapters: [chapter], expectedLinks } = await run();
+  const [topic, back, note, reference] = expectedLinks;
+  assert.equal(topic.target, '#' + chapter.subheadings[0].slug);
+  assert.equal(back.target, '#' + chapter.subheadings[1].slug);
+  assert.equal(note.target, '#' + chapter.html.match(/<li id="([^"]+)"/u)[1]);
+  assert.equal(reference.target, '#' + chapter.html.match(/<a [^>]*id="([^"]+)"[^>]*data-footnote-ref/u)[1]);
+  put('one.md', '# One\n\n[Missing](#user-content-fn-1) A[^1].\n\n[^1]: Note.');
+  await assert.rejects(run(), /No printed target for #user-content-fn-1/u);
+});
+
+test('a numbered footnote label cannot overwrite the second reference to a shorter label', async (t) => {
+  const { run } = await setup(t, {
+    'one.md': '# One\n\nA[^x] B[^x] C[^x-2]\n\n[^x]: First.\n\n[^x-2]: Second.',
+  });
+  const { chapters: [chapter], expectedLinks } = await run();
+  const refs = [...chapter.html.matchAll(/<a [^>]*id="([^"]+)"[^>]*data-footnote-ref/gu)].map((m) => m[1]);
+  const notes = [...chapter.html.matchAll(/<li id="([^"]+)"/gu)].map((m) => m[1]);
+  assert.equal(new Set([...refs, ...notes]).size, 5);
+  assert.deepEqual(expectedLinks.map((link) => link.target.slice(1)), [notes[0], notes[0], notes[1], ...refs]);
+});
+
+for (const rawHtml of ['trusted', 'safe']) {
+  test(`${rawHtml} HTML lists keep their IDs separate from generated footnotes`, async (t) => {
+    const prefix = rawHtml === 'trusted' ? 'user-content-' : '';
+    const manual = `<ol><li id="${prefix}fn-1">Manual</li></ol>`;
+    const section = rawHtml === 'trusted' ? `<section data-footnotes>${manual}</section>` : manual;
+    const { run, put } = await setup(t, { 'one.md': '# One' }, { security: { rawHtml, diagnostics: 'warn' } });
+    for (const before of [true, false]) {
+      const source = ['A[^x] B[^x] C[^y].', '[^x]: First note.', '[^y]: Second note.'];
+      source.splice(before ? 0 : source.length, 0, section);
+      put('one.md', ['# One', ...source].join('\n\n'));
+      const { chapters: [{ html }], expectedLinks } = await run();
+      assert.match(html, /<li id="user-content-fn-1">/u);
+      const refs = [...html.matchAll(/<a [^>]*id="([^"]+)"[^>]*data-footnote-ref/gu)].map((m) => m[1]);
+      const notes = [...html.matchAll(/<li id="([^"]+)">\s*<p [^>]*><bdi [^>]*>([^<]+)<\/bdi>/gu)];
+      assert.deepEqual(notes.map((match) => match[2]), ['First note.', 'Second note.']);
+      const [first, second] = notes.map((match) => match[1]);
+      assert.equal(new Set([...refs, first, second]).size, 5);
+      assert.deepEqual(expectedLinks.map((link) => link.target.slice(1)), [first, first, second, ...refs]);
+    }
+  });
+}
+
+test('a single-file book keeps the original heading IDs when a footnote requests the same names', async (t) => {
+  const { run } = await setup(t, {
+    'one.md': [
+      '# Hello', '', '# Index', '', '# One', '', '[Topic](#rp-footnotes-2-1) A[^1].', '',
+      '## RP footnotes 2', '', '## RP footnotes 2 1', '', '## RP footnotes 2 1 note', '', '[^1]: Note.',
+    ].join('\n'),
+  }, {
+    source: 'one.md', sourceMap: true,
+    structure: { introHeading: 'Hello', githubTocHeading: 'Index', parts: [{ title: 'Book', startHeading: 'One' }] },
+  });
+  const { chapters, expectedLinks } = await run();
+  const ids = [...chapters[1].html.matchAll(/ id="([^"]+)"/gu)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(expectedLinks[0].target, '#rp-footnotes-2-1');
+  for (const link of expectedLinks) assert.ok(ids.includes(link.target.slice(1)));
+});
+
+test('only mapped links inherit the repository protocol for sources in both modes', async (t) => {
+  const text = '# Hello\n\n# Index\n\n# One\n\n[More](//example.org/x)';
+  const structure = { introHeading: 'Hello', githubTocHeading: 'Index', parts: [{ title: 'Book', startHeading: 'One' }] };
+  for (const source of ['a.md', ['a.md']]) {
+    const { run, book } = await setup(t, { 'a.md': text }, {
+      source, structure, sourceMap: true, repository: { url: 'http://example.org/book' },
+    });
+    assert.equal((await run()).expectedLinks[0].target, 'http://example.org/x');
+    book.sourceMap = false;
+    assert.match((await run()).chapters[1].html, /href="\/\/example.org\/x"/u);
+  }
+});
+
 test('two source paths may not use the same file or escape through a symbolic link', async (t) => {
   const { dir, book, put, run } = await setup(t, { 'first.md': '# First', 'second.md': '# Second' });
   rmSync(join(dir, 'second.md'));
@@ -88,6 +231,41 @@ test('two source paths may not use the same file or escape through a symbolic li
   rmSync(join(dir, 'second.md'));
   put('second.md', '# Second\n\n![chart](../escape.png)');
   await assert.rejects(run(), /escapes the project root/u);
+});
+
+test('repository links keep nested folders without widening access to local files', async (t) => {
+  const { dir, put } = await setup(t, { 'README.md': '# Root\n\n[File](book.yml)' });
+  const folder = 'examples/starter';
+  put('book.yml', 'root');
+  put(folder + '/book.yml', 'nested');
+  put(folder + '/README.md', [
+    '# Starter', '', '[File](book.yml)', '', '<!-- src: sum.py -->', '```python', 'print(42)', '```',
+  ].join('\n'));
+  put(folder + '/sum.py', 'print(42)\n');
+  const base = 'https://example.org/repo';
+  const settings = {
+    source: ['README.md'], metadata: { title: 'Manual', author: 'A', edition: '1' },
+    repository: { url: base },
+  };
+  const render = async (root, extra) => {
+    const entry = extra?.projectRoot ? 'archive.mjs' : 'entry.mjs';
+    put(root + '/' + entry, 'export default ' + JSON.stringify({ ...settings, ...extra }));
+    const config = await loadConfig(join(dir, root, entry));
+    const sources = readSources(config);
+    return transformReadme(sources.markdown, config, { sources, releaseVersion: 'v0.4.0' });
+  };
+  const examples = { root: '.', ref: 'a'.repeat(40) };
+  const checkNested = (result) => assert.deepEqual(result.expectedLinks.map((link) => link.target), [
+    base + '/blob/v0.4.0/examples/starter/book.yml',
+    base + '/blob/' + examples.ref + '/examples/starter/sum.py#L1-L1',
+  ]);
+  // A source archive defines its root explicitly.
+  checkNested(await render(folder, { examples, projectRoot: '../..' }));
+  mkdirSync(join(dir, '.git'));
+  checkNested(await render(folder, { examples }));
+  assert.equal((await render('.')).expectedLinks[0].target, base + '/blob/v0.4.0/book.yml');
+  put(folder + '/README.md', '# Starter\n\n[Outside](../../book.yml)');
+  await assert.rejects(render(folder), /escapes the project root/u);
 });
 
 test('multi-file support does not require maps or change the caller Markdown', async (t) => {

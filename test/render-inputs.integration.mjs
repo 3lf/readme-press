@@ -93,6 +93,31 @@ function saveConfig(temporary, config) {
   return configFile;
 }
 
+test('QA rejects an old PDF after only the source mode or a root changes', { timeout: 180_000 }, async (t) => {
+  const checkout = mkdtempSync(join(tmpdir(), 'readme-press-roots-'));
+  t.after(() => rmSync(checkout, { recursive: true, force: true }));
+  const book = join(checkout, 'guide');
+  mkdirSync(book);
+  const marker = join(checkout, '.git');
+  mkdirSync(marker);
+  const config = { ...minimalBook(book), sourceMap: false };
+  const options = { configFile: saveConfig(book, config), quality: 'normal' };
+  await runBuild(options);
+  await runQa(options);
+
+  for (const change of [{ source: [config.source] }, { projectRoot: '..' }]) {
+    saveConfig(book, { ...config, ...change });
+    await assert.rejects(runQa(options), /stale build: render inputs changed/u);
+  }
+
+  // Simulate an archive with the same files and content root.
+  saveConfig(book, config);
+  rmSync(marker, { recursive: true });
+  await assert.rejects(runQa(options), /stale build: render inputs changed/u);
+  mkdirSync(marker);
+  await runQa(options);
+});
+
 test('themes without Mermaid assets build and pass QA until a diagram uses them', { timeout: 180_000 }, async () => {
   const temporary = mkdtempSync(join(tmpdir(), 'readme-press-optional-mermaid-'));
   const previousCi = process.env.CI;

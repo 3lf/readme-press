@@ -63,8 +63,9 @@ test('showcase preserves manual text, previews two volumes and regenerates ident
   const result = await run(books, { share: true }, true);
   assert.equal(result.written, true);
   assert.equal(result.markdown, preview.markdown);
-  const source = readFileSync(file('README.md'), 'utf8');
-  assert.equal(source, `${before}\r\n\r\n${result.markdown}\r\n\r\n${after}`);
+  const bytes = readFileSync(file('README.md'));
+  assert.deepEqual(bytes, Buffer.from(`${before}\r\n\r\n${result.markdown}\r\n\r\n${after}`));
+  const source = bytes.toString('utf8');
   assert.equal(result.assets.length, 10);
   assert.equal((source.match(/<img /gu) ?? []).length, 8);
   assert.match(source, /href="book\/one%20chapter.md"/u);
@@ -90,6 +91,40 @@ test('showcase preserves manual text, previews two volumes and regenerates ident
   await assert.rejects(run(books, { share: true }, true), /different file/u);
   assert.equal(readFileSync(result.assets[0], 'utf8'), 'manual asset');
   assert.equal(readFileSync(file('README.md'), 'utf8'), source);
+});
+
+test('showcase preserves the UTF-8 mark, both markers and manual bytes on repeat writes', async (t) => {
+  const { file, write, run } = await project(t);
+  const prefix = Buffer.from('\uFEFF# کتاب 📚\r\n\r\n' + start);
+  const suffix = Buffer.from(end + '\r\n\r\nیادداشت');
+  write('README.md', Buffer.concat([prefix, Buffer.from('\r\nold\r\n'), suffix]));
+  const result = await run(undefined, {}, true);
+  assert.equal(result.written, true);
+  const expected = Buffer.concat([prefix, Buffer.from('\r\n\r\n' + result.markdown + '\r\n\r\n'), suffix]);
+  assert.deepEqual(readFileSync(file('README.md')), expected);
+  const repeat = await run(undefined, {}, true);
+  assert.equal(repeat.changed, false);
+  assert.equal(repeat.written, false);
+  assert.deepEqual(readFileSync(file('README.md')), expected);
+});
+
+test('showcase rejects invalid UTF-8 before it writes the README or assets', async (t) => {
+  const { file, write, run } = await project(t);
+  const latin1 = Buffer.from('# Café\n\n' + original, 'latin1');
+  write('README.md', latin1);
+  await assert.rejects(run(undefined, {}, true), /UTF-8/u);
+  assert.deepEqual(readFileSync(file('README.md')), latin1);
+  assert.equal(existsSync(file('images')), false);
+});
+
+test('showcase detects a concurrent byte change even if a lossy decode hides it', async (t) => {
+  const { file, write, run } = await project(t);
+  write('README.md', original + '\uFFFD');
+  const pending = run(undefined, {}, true);
+  const edited = Buffer.concat([Buffer.from(original), Buffer.from([0xff])]);
+  write('README.md', edited);
+  await assert.rejects(pending, /README changed/u);
+  assert.deepEqual(readFileSync(file('README.md')), edited);
 });
 
 test('showcase rejects missing, repeated, reversed and fenced markers', async (t) => {
