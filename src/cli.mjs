@@ -15,6 +15,7 @@ Usage:
   readme-press build --config readme-press.config.mjs --quality normal|high|print|all [--release-version v1.0.0]
   readme-press qa --config readme-press.config.mjs --quality normal|high|print|all [--release-version v1.0.0] [--render-all]
   readme-press diff --from <manifest> --to <manifest> --out <directory> [--quality normal|high|print]
+  readme-press collection --config <collection.json> --out <new-folder>
   readme-press github --config <github.json> [--split path.md --out new-folder]
   readme-press study --config <study.json> [--markdown]
   readme-press epub --config <book.mjs> --out <book.epub> [--cover <image>] [--fonts] [--math mathml|image] [--manifest <manifest> [--quality normal|print|high]] [--commit SHA] [--release-version v1.0.0]
@@ -75,6 +76,14 @@ export function parseCliArgs(args) {
   }
 
   const [command, ...rest] = args;
+  if (command === 'collection') {
+    const { values } = parseOptions(rest, { config: { type: 'string' }, out: { type: 'string' } });
+    if (values.help) return { command: 'help', debug: Boolean(values.debug) };
+    return {
+      command, configFile: requiredOption(values, 'config'), out: requiredOption(values, 'out'),
+      debug: Boolean(values.debug),
+    };
+  }
   if (command === 'locate') {
     const { values } = parseOptions(rest, Object.fromEntries([
       'manifest', 'quality', 'page', 'printed-page', 'source', 'line', 'anchor', 'commit', 'edition', 'release-version',
@@ -295,6 +304,11 @@ export function parseCliArgs(args) {
 /** Execute a parsed README Press CLI command. */
 export async function runCli(args = process.argv.slice(2), output = console) {
   const parsed = parseCliArgs(args);
+  if (parsed.command === 'collection') {
+    const { runCollection } = await import('./collection.mjs');
+    output.log(JSON.stringify(await runCollection(parsed), null, 2));
+    return;
+  }
   if (parsed.command === 'locate') {
     const { runLocate } = await import('./navigation.mjs');
     output.log(JSON.stringify(await runLocate(parsed), null, 2));

@@ -48,6 +48,55 @@ const preview = await runShowcase({ configFile: 'showcase.json' });
 - Set `math: true` or provide `examples.root` in the config for [equations and code samples](./content.md).
 - Use [hooks](./hooks.md) only in trusted configs. List extra files in `hooks.inputs` to include them in the build fingerprint.
 
+### Check a draft before you build
+
+Use separate JSON configs for [GitHub checks](./github.md) and [study links](./study.md).
+Both functions return diagnostics. Check `ok` before you use the results. Invalid inputs can throw an error.
+
+```js
+import { runGithub, runStudy } from 'readme-press';
+
+const pages = await runGithub({ configFile: 'github.json' });
+const study = await runStudy({ configFile: 'study.json' });
+if (!pages.ok || !study.ok) {
+  console.error(...pages.diagnostics, ...study.diagnostics);
+  process.exitCode = 1;
+} else {
+  console.log(study.markdown);
+}
+```
+
+Inspect `pages.plans` for possible splits. To preview one, pass `split` and `out` together to `runGithub`.
+Use a listed Markdown path for `split` and a new folder for `out`. The source files stay intact.
+
+For [recorded output](./content.md#recorded-output), set `examples.recordings` in the book config.
+Use `examples.notes` to explain individual lines. The build checks the examples without execution.
+A value mismatch has code `ERR_RECORDING`. Its `details` identify the Markdown file, line, run ID and actual value.
+
+### Review a PDF and prepare other formats
+
+For a private [proof](./proof.md), set `proof: true` before you build. Keep the proof map and reports private.
+Set `pageLabels: true` for PDF labels or `footer: { link: true }` for the repository link.
+
+```js
+import { runLocate, runProof } from 'readme-press';
+
+const manifestPath = 'dist/manifest.json';
+const proof = await runProof({ manifestPath, out: 'review', crops: true });
+if (!proof.ok) console.error(proof.report);
+const { locations } = await runLocate({ manifestPath, printedPage: '۴' });
+console.log(locations);
+```
+
+- For text or layout alone, pass `checks: 'text'` or `checks: 'layout'` to `runProof`.
+  To compare styles, pass the original manifest path as `compare` and select a new report directory.
+- For a [source lookup](./navigation.md), replace `printedPage` with `source` and either `line` or `anchor`.
+  Check `precision` for a block that continues across pages.
+- `await runEpub({ configFile: 'book.mjs', out: 'book.epub' })` creates a new [EPUB file](./epub.md).
+  Add `manifestPath` to include confirmed PDF page references. Save the returned receipt as JSON for a collection.
+- `await runCollection({ configFile: 'collection.json', out: 'bundle' })` checks and copies the [selected files](./collection.md).
+  It returns a receipt and writes a local report and checksums. It publishes no files.
+
 ### TypeScript migration for single files
 
 With `const book: ReadmePressConfig = …`, TypeScript now allows an array in `book.source`.

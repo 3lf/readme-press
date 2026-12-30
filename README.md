@@ -18,18 +18,25 @@
 README Press builds normal, print and high-quality PDFs from the Markdown you keep in your repository.
 Each edition includes a cover, contents, bookmarks and internal links. Run the checks before you share it.
 
-## Does your book have separate chapters?
+## Try the new tools from source
 
-**The features in this section are in the unreleased source.** The published package and Action at `v0.4.0` use the single-file format below.
+**These features are unreleased.** The npm package and GitHub Action at `v0.4.0` use the single-file workflow below.
 
-- [Build one book from several files](./docs/sources.md). Set the order or take it from a Markdown list in your README.
-- [Find the source of a PDF page](./docs/sources.md#inspect-an-edition). Check where each printed link takes the reader.
-- [Compare two editions](./docs/diff.md). See the pages side by side and identify changes in the text or layout.
-- [Set equations and check code examples](./docs/content.md). Link each example to the corresponding lines in the source repository.
-- [Customize the layout](./docs/hooks.md) and [add book covers and buttons to a README](./docs/showcase.md).
+To try the [EPUB edition](./docs/epub.md), run these commands in this checkout with Node.js 22 or 24.
+Open `starter.epub` on your phone. Increase the font size to see the text fit the screen.
 
-To try these features, run `npm ci` in this checkout.
-Use `node bin/readme-press.mjs` in place of `npx readme-press` in the guides.
+```sh
+npm ci
+node bin/readme-press.mjs epub --config examples/starter/readme-press.config.mjs --out starter.epub
+```
+
+For your own book, use `node bin/readme-press.mjs` in place of `npx readme-press` in the guides.
+
+- **Organize the chapters.** [Use the order in your README](./docs/sources.md). [Check file sizes, images and links](./docs/github.md) before you push. Preview a chapter split in a separate folder.
+- **Check the examples.** [Compare code and recorded output](./docs/content.md) without a new run. Add notes below the code and typeset equations. [Check exercise links and build a bilingual index](./docs/study.md).
+- **Review the PDF.** [Check each heading on its own page](./docs/proof.md). Inspect images of layout problems, adjust the [layout](./docs/hooks.md) and [compare editions](./docs/diff.md).
+- **Follow a reader's report.** [Look up a printed page](./docs/navigation.md) to find the source lines. You can also link the PDF footer to your repository.
+- **Prepare several volumes.** [Collect PDFs, EPUBs and extra files](./docs/collection.md) in one local folder with checksums. [Add covers and buttons to your README](./docs/showcase.md).
 
 ## Start with a single file
 

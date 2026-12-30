@@ -1,6 +1,7 @@
 export { runBuild } from './build.mjs';
 export { defineConfig, loadConfig, validateConfig } from './config.mjs';
 export { ReadmePressError } from './errors.mjs';
+export { runCollection } from './collection.mjs';
 export { runDiff } from './diff.mjs';
 export { runEpub } from './epub.mjs';
 export { runGithub } from './github.mjs';
