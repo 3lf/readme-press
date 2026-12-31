@@ -155,6 +155,11 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
       add('alt', p.alt ?? '');
       if (Number(p.width) <= 64) classes.add('small');
     }
+    if (p.dataRpColumns) {
+      classes.add('columns');
+      // A character of a monospace font is about 0.6em wide.
+      add('style', `--width:${(p.dataRpColumns * 0.602).toFixed(1)}`);
+    }
     if (tag === 'th') add('scope', p.scope === 'row' ? 'row' : 'col');
     if (tag === 'th' || tag === 'td') {
       if (p.colSpan > 1) add('colspan', p.colSpan);

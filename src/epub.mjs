@@ -133,7 +133,9 @@ function includeFonts(files, config, add) {
   return rules.join('\n') + `
     body { font-family: Vazirmatn, sans-serif; }
     h1,h2,h3,h4,h5,h6 { font-family: Estedad, sans-serif; }
-    pre,code { font-family: JetBrainsMono, Vazirmatn, monospace; }`;
+    pre,code { font-family: JetBrainsMono, Vazirmatn, monospace; }
+    /* Browsers set plain monospace at 13px, but not a named font. This is .89em of 13px. */
+    pre { --code: .723; }`;
 }
 
 // Bind the archive to the public edition fields. Collection checks the value inside the OPF.
