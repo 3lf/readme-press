@@ -29,7 +29,8 @@ test('EPUB links to confirmed PDF page starts and rejects a stale reference', as
   const archive = unzipSync(readFileSync(out));
   const read = (name) => Buffer.from(archive['EPUB/' + name]).toString();
   const nav = read('nav.xhtml');
-  assert.match(nav, /epub:type="page-list"/u);
+  assert.match(nav, /<nav epub:type="page-list"[^>]* hidden="hidden"/u);
+  assert.doesNotMatch(nav, /<nav epub:type="toc"[^>]* hidden/u);
   const refs = [...nav.matchAll(/href="(chapter-\d+.xhtml)#page-(\d+)">(\d+)<\/a>/gu)];
   assert.equal(receipt.pages, refs.length);
   assert.ok(refs.length >= 2);
