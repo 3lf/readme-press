@@ -22,7 +22,9 @@ Read the notes under "Changed" before you upgrade.
 - Enable local KaTeX equations. Check code samples against named regions and link to a specific revision.
 - Preview book covers and links with `showcase`. Use `--write` to update the marked section of a GitHub README.
 - Export a separate EPUB 3 with reflowable text. Choose MathML or images for equations.
-  Add a cover, the bundled fonts or the page numbers of a PDF edition if you need them.
+  Add the bundled fonts or the page numbers of a PDF edition if you need them.
+  Wide formulas and tables fit a narrow page, and all text stays visible at a page break.
+  The picture for `--cover` is the complete cover, so it must contain the title and the author.
 - Check PDF text in its own page region with `proof`. Compare Poppler and PDFium results if necessary.
 - Find a printed page or a source line with `locate`. Add PDF page labels and a repository link in the footer.
 - Check local Markdown links, images and file sizes with `github`. Preview a split with updated links in a new directory.
@@ -34,28 +36,27 @@ Read the notes under "Changed" before you upgrade.
 ### Changed
 
 - **Build your PDFs again after the upgrade.** `qa` and `release prepare` stop with `stale build` for PDFs from 0.4.0.
+  Keep a copy of the old output folder first. Then use `diff` to compare the old and the new PDFs.
 - **TypeScript:** `ReadmePressConfig` and `LoadedConfig` are now union types. JavaScript configs need no change.
   - Replace `interface MyConfig extends ReadmePressConfig` with an intersection (`&`).
   - `source` can be a list of files. Check that it is a string before you use string methods.
   - `structure` can be absent for a list of files. Check it before you read it or call `selectBook`.
   - See the [migration examples](./docs/programmatic-api.md#typescript-migration-for-single-files).
 - **Custom themes:** An image and text in the same link now stay in one paragraph.
-  Add `a > img.diagram { max-width: 100%; height: auto; }` to your own `book.css`.
+  Copy the `a > img.diagram` and `a > img.diagram--tall` rules from the bundled `themes/lapis-rtl/book.css`.
+  Without them, a large image runs off the page.
 - **Custom config keys:** `sourceMap`, `proof`, `pageLabels`, `math`, `examples`, `hooks`, `renderTimeoutMs` and `recompress` are now core settings.
   Rename your own keys with these names. This affects only configs with `security.strictConfig: false`.
 
 ### Fixed
 
+- In right-to-left text, the full stop after a Latin word is on the correct side.
+- A list of Latin names in brackets, such as (Attention، RMSNorm), reads from right to left in titles, contents and text.
+- An image and text in the same link stay together. In 0.4.0, the image moved to a separate panel.
+- A heading such as `Intro 1` no longer gets the same ID as a second `Intro`. Its contents entry and its bookmark open the correct page.
+- An HTML table with up to 12 rows stays on one page, as a Markdown table does.
 - Footnotes work in a book with a source map. A list of files has a source map by default. For a single file, set `sourceMap: true`.
-- A heading such as `Intro 1` no longer gets the same ID as a second `Intro`. Links reach the correct heading.
-- A linked image has one link. The text beside it stays in the same paragraph.
 - `qa` accepts a book that uses the same image more than once.
-- Put the full stop of a Persian sentence on the correct side of a Latin word, also after a formula. English sentences and abbreviations such as U.S. stay whole.
-- Read lists of Latin names from right to left in EPUB chapter titles and contents. Keep brackets beside the Persian text when a name wraps.
-- Wrap wide MathML formulas on a narrow EPUB page, or make them smaller. Some readers did not show a formula that was wider than the page.
-- Keep each line of a paragraph at an EPUB page break. In WebKit page mode, some lines were lost.
-- Show all rows of a table in EPUB page mode. Readers with Chromium lost the rows after the first page. WebKit did not draw a table that was wider than the page.
-- Keep words and numbers whole in the narrow columns of an EPUB table. A wide table gets a smaller font.
 
 ### Security
 
