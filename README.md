@@ -101,7 +101,7 @@ File size depends on the source images and page backgrounds; the text-only start
 
 Commit `README.md` and `readme-press.config.mjs` to your own repository, then add [this workflow](./examples/starter/book.yml) as `.github/workflows/book.yml`. If you used the local starter commands above, also commit `package.json` and `package-lock.json`, or deliberately ignore them. Release preparation checks for uncommitted files; `node_modules/` and `dist/` may stay untracked.
 
-> The workflow uses the [published Action](https://github.com/3lf/readme-press/releases/tag/v0.5.0) at `v0.5.0`. Change the tag only when you upgrade.
+> The workflow uses the [published Action](https://github.com/3lf/readme-press/releases/tag/v0.5.1) at `v0.5.1`. Change the tag only when you upgrade.
 
 ```yaml
 name: Build book
@@ -117,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: 3lf/readme-press@v0.5.0
+      - uses: 3lf/readme-press@v0.5.1
         with:
           command: pipeline
           config: readme-press.config.mjs

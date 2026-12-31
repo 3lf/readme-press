@@ -6,28 +6,38 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 
 ## [Unreleased]
 
+Release-specific changes are added here by their release pull request.
+
+## [0.5.1] - 2026-12-31
+
+This version has only repairs. The API, the CLI and the config stay the same. After the upgrade:
+
+- **Build your EPUB again and look at it.** Its icons and code notes look different. The SHA-256 of each EPUB changes.
+- **Build your PDFs again.** `qa` and `release prepare` stop with `stale build` for PDFs from 0.5.0.
+  A line with an apostrophe can now end at another word, also in an English book.
+
 ### Fixed
 
-- Small pictures in an EPUB table keep their size. The bars of a chart all had the size of an icon, so they did not show their values.
-  Apple Books and Thorium keep the proportions of each picture, so they showed a thin line for each bar. Now they show the complete bar.
-- Persian text in the code and output of an EPUB keeps its reading order.
-  Before, a list of names showed its last name first, and a full stop stood before the first word of its sentence.
-- A Persian prompt or message in a code block of an EPUB has the font of the text. It was small and hard to read.
-- In a Persian EPUB, an English paragraph and a term such as LLM (Large Language Model) stay in order when they wrap.
-- A phrase with an apostrophe, such as "Let's build GPT", keeps its order in Persian text. This also applies to a PDF.
-- With `--fonts`, code in an EPUB uses JetBrains Mono, and its Persian words use Vazirmatn. Before, the reader app chose the font.
-- Code in a sentence or a table of an EPUB has almost the size of the text beside it. It was much smaller.
-- A note for a code line of an EPUB has a small number, and the same number marks the line in the code.
-  Before, the note named a line number, but the code of an EPUB has no line numbers.
-- The link above a code block of an EPUB shows the file name without the name of the region.
-- A MathML formula in an EPUB has a thin space beside a function name. Before, `2 \ln n` looked like 2lnn.
-- The ordered lists of an EPUB use `metadata.numerals`.
-- An icon has one size in all tables and boxes of an EPUB. With `align="right"` or `align="left"`, the text starts beside it.
-- These pairs of an EPUB stay on one line: a formula and its full stop, an amount and its unit, an option and its hyphens, and « with the word after a space.
-- A no-break space in a table cell of an EPUB keeps its two words on one line.
-- The title page of an EPUB shows the version and the link to the font licenses at the same side as the other lines.
-- In Thorium and other apps with ReadiumCSS, the lists of an EPUB have no extra space at one side, and formulas have normal numbers.
-- The text below the QR code of a PDF wraps. A long text ran over the border of its box.
+In the EPUB:
+
+- **Charts:** A small picture in a table keeps its size, so the bars of a chart show their values, also in Apple Books and Thorium.
+- **Code and output:** Persian names, comments and sentences keep their reading order.
+- **Prompts and messages:** Persian text in a code block has the font of the text. It was small and hard to read.
+- **English in a Persian book:** A paragraph or a term such as LLM (Large Language Model) stays in order when it wraps.
+- **Code font:** With `--fonts`, code uses JetBrains Mono and Vazirmatn. Code in a sentence or a table is almost as large as the text beside it.
+- **Code notes:** A number connects each note with its line of code. The link above the code shows only the file name.
+- **Formulas:** A function name has a thin space beside it. Before, `2 \ln n` looked like 2lnn.
+- **Lists:** Ordered lists use `metadata.numerals`.
+- **Icons:** All icons have one size. With `align="right"` or `align="left"`, the text starts beside the icon.
+- **Line breaks:** These pairs stay on one line: a formula and its full stop, an amount and its unit, an option and its hyphens, and « with the next word.
+  A no-break space in a table also keeps its two words together.
+- **Title page:** The version and the link to the font licenses start at the same side as the other lines.
+- **Thorium and other apps with ReadiumCSS:** Lists have no extra space at one side, and formulas have normal numbers.
+
+In the PDF:
+
+- A phrase with an apostrophe, such as "Let's build GPT", keeps its order in Persian text. This also applies to the EPUB.
+- A long text below the QR code wraps. It ran over the border of its box.
 
 ## [0.5.0] - 2026-12-31
 
@@ -168,7 +178,8 @@ Explicit 0.2.x compatibility settings remain supported. See the
 - A reusable composite GitHub Action and guarded release workflows.
 - Clean-install npm package smoke testing and expanded PDF QA.
 
-[Unreleased]: https://github.com/3lf/readme-press/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/3lf/readme-press/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/3lf/readme-press/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/3lf/readme-press/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/3lf/readme-press/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/3lf/readme-press/compare/v0.2.1...v0.3.0
