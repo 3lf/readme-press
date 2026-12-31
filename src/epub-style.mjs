@@ -47,7 +47,7 @@ td .equation, th .equation, td .columns, th .columns { container-type: normal; }
 /* A line does not end at this space, and it does not start with the full stop after a formula. */
 .keep, .stop { white-space: nowrap; }
 .stop > .formula { white-space: normal; max-width: calc(100% - .7em); }
-td .stop, th .stop { white-space: normal; }
+td .stop, th .stop, .wide .keep { white-space: normal; }
 /* Without the first rule, Chromium makes a table column narrower than a formula in it. Some readers
    set old style numbers for the text. A formula needs normal ones. */
 math { overflow-wrap: normal; font-variant-numeric: lining-nums; }

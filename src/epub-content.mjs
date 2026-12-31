@@ -103,15 +103,17 @@ function measureTable(table, equations, styles) {
     rows.push(node.children.filter(({ tagName }) => tagName === 'td' || tagName === 'th'));
     return SKIP; // Ignore the rows of a table inside a cell.
   });
-  if (rows.flat().some(({ properties: p }) => p.rowSpan > 1)) return;
+  if (rows.flat().some(({ properties: p }) => p.rowSpan > 1)) return 0;
   // A title above several columns has no effect on one column.
   const plain = rows.filter((row) => !row.some(({ properties: p }) => p.colSpan > 1));
   for (const row of plain) {
     row.forEach((cell, i) => { columns[i] = Math.max(columns[i] ?? 0, longestWord(cell, equations) + 0.8); });
   }
-  if (!plain.length) return;
+  if (!plain.length) return 0;
   plain[0].forEach((cell, i) => styles.set(cell, `--column:${columns[i].toFixed(1)}`));
-  styles.set(table, `--width:${(0.94 * columns.reduce((sum, em) => sum + em, 0)).toFixed(1)}`);
+  const width = 0.94 * columns.reduce((sum, em) => sum + em, 0);
+  styles.set(table, `--width:${width.toFixed(1)}`);
+  return width;
 }
 
 // A line must not start with the full stop after a formula. Put both in one span.
@@ -212,7 +214,8 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
       if (p.rowSpan > 1) add('rowspan', p.rowSpan);
     }
     const table = classes.has('table-wrap') && node.children.find(({ tagName }) => tagName === 'table');
-    if (table) measureTable(table, epub.equations, styles);
+    // At 60% of its font size, a table of 19em fits on a phone with large text. A wider one can break at each space.
+    if (table && measureTable(table, epub.equations, styles) > 19) classes.add('wide');
     if (styles.has(node)) add('style', styles.get(node));
     if (classes.size) add('class', [...classes].join(' '));
     const start = `<${tag}${attrs.join('')}`;

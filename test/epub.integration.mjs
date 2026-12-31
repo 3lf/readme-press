@@ -428,6 +428,9 @@ test('EPUB icons have one size beside their text, and short pairs stay on one li
     await setPage(page, width, 150, false); // An amount does not make a table wider than the page.
     const edges = await page.evaluate(() => [...document.querySelectorAll('table')].map((table) => [table.getBoundingClientRect().left, table.getBoundingClientRect().right]));
     for (const [left, right] of edges) assert.ok(left >= 0 && right <= width, `${width}px: ${left} ${right}`);
+    const units = await page.evaluate(() => [...document.querySelectorAll('td bdi')].filter((unit) => /^(?:GiB|GB|TFLOP)/u.test(unit.textContent)).map((unit) => [unit.textContent, unit.getClientRects().length]));
+    assert.equal(units.length, 3);
+    if (width >= 300) for (const [unit, lines] of units) assert.equal(lines, 1, `${unit} at ${width}px`); // The line breaks before the unit and not in it.
   }
 });
 
