@@ -6,7 +6,9 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 
 ## [Unreleased]
 
-Release-specific changes are added here by their release pull request.
+### Fixed
+
+- Small pictures in an EPUB table keep their size. The bars of a chart all had the size of an icon, so they did not show their values.
 
 ## [0.5.0] - 2026-12-31
 

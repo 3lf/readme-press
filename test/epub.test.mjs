@@ -162,6 +162,21 @@ test('EPUB records the longest word of each table column, also below a title abo
   assert.doesNotMatch(doc, /tabindex/u);
 });
 
+test('a small picture in an EPUB table keeps its size, and an icon has one size', async (t) => {
+  const o = book(t, { 'a.md': ['# A', '| Name | Speed |', '|---|---|',
+    '| One | 67<br><img src="chart.svg" width="4" height="7" alt=""> |',
+    '| Two | 794<br><img src="chart.svg" width="98" height="7" alt=""> |',
+    '| <img src="chart.svg" width="36" height="36" alt=""> | <img src="chart.svg" width="13" height="13" alt=""><img src="chart.svg" width="13" height="13" alt=""> |',
+  ].join('\n') });
+  writeFileSync(join(o.dir, 'chart.svg'), '<svg width="8" height="8" xmlns="http://www.w3.org/2000/svg"><rect width="8" height="8"/></svg>');
+  await runEpub(o);
+  const doc = open(o.out).xml('chapter-1.xhtml');
+  const pictures = [...doc.matchAll(/<img src="[^"]+" alt="" ([^>]+) \/>/gu)].map(([, attributes]) => attributes);
+  const dot = 'style="width:0.8125em;height:0.8125em"';
+  assert.deepEqual(pictures, ['style="width:0.25em;height:0.4375em"', 'style="width:6.125em;height:0.4375em"', 'class="small"', dot, dot]);
+  assert.match(doc, /--column:6\.9">/u); // The second column has room for its longest bar.
+});
+
 test('EPUB records the width of a text table, but not of code, Persian text or two rows', async (t) => {
   const table = ['model     loss    time', 'small     2.31    10 s', 'large     1.87    95 s'];
   const code = ['a = 1  # one', 'b = 2  # two', 'c = 3  # three'];

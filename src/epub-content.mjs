@@ -55,12 +55,19 @@ function assignTargets(chapters) {
   return index;
 }
 
+// A picture that is not higher than the text is a mark, for example a bar in a table. Its size can show
+// a value, so it keeps this size, in em. A larger picture can be an icon.
+const markSize = ({ tagName, properties: p }) => (tagName === 'img' && p.width > 0 && p.height > 0 && p.height <= 16
+  ? [p.width / 16, p.height / 16] : null);
+
 // Estimate the longest word of a table cell in em. The font of the reader is unknown and a header
 // is bold, so add 10%. A word of more than 8em can break, for example a file name. A formula cannot.
 function longestWord(cell, equations) {
-  let line = '', width = 0;
+  let line = '', width = 0, marks = 0;
   visit(cell, (node) => {
-    const formula = node.properties?.dataRpFormula;
+    const formula = node.properties?.dataRpFormula, mark = markSize(node);
+    if (mark) width = Math.max(width, marks += mark[0]); // Keep a row of marks on one line.
+    else if (node.type === 'text' || node.tagName === 'br') marks = 0;
     if (node.type === 'text') line += node.value;
     else if (formula != null || node.tagName === 'br') line += ' ';
     if (formula == null) return undefined;
@@ -153,7 +160,9 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
       if (p.alt !== '') hasVisual = true;
       add('src', href);
       add('alt', p.alt ?? '');
-      if (Number(p.width) <= 64) classes.add('small');
+      const mark = markSize(node);
+      if (mark) add('style', `width:${mark[0]}em;height:${mark[1]}em`);
+      else if (Number(p.width) <= 64) classes.add('small');
     }
     if (p.dataRpColumns) {
       classes.add('columns');
