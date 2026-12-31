@@ -12,7 +12,8 @@ h1 { font-size: 1.65em; border-block-start: .18em solid #279c8b; padding-block-s
 h2 { font-size: 1.29em; margin-block-start: 1.8em; }
 h3 { font-size: 1.12em; }
 @media (max-width: 24em) { h1 { font-size: 1.27em; } h2 { font-size: 1.16em; } }
-p { margin: .85em 0; orphans: 2; widows: 2; }
+/* Do not leave out widows: Apple Books then uses 2, and its WebKit loses a line at some page breaks. */
+p { margin: .85em 0; orphans: 2; widows: 1; }
 ol,ul { padding-inline-start: 1.5em; }
 a { color: #005966; text-decoration: underline; text-underline-offset: .2em; }
 code { font-family: monospace; font-size: .89em; }

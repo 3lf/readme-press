@@ -33,6 +33,7 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 - Put the full stop of a Persian sentence on the correct side of a Latin word, also after a formula. English sentences and abbreviations such as U.S. stay whole.
 - Read lists of Latin names from right to left in EPUB chapter titles and contents. Keep brackets beside the Persian text when a name wraps.
 - Wrap wide MathML formulas on a narrow EPUB page, or make them smaller. Some readers did not show a formula that was wider than the page.
+- Keep each line of a paragraph at an EPUB page break. In WebKit pages, some lines with links, formulas or Latin words were lost.
 
 ## [0.4.0] - 2026-10-01
 
