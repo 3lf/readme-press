@@ -168,7 +168,7 @@ function archive(config, result, context, edition, modified, map) {
   }
   const caption = /^fa\b/iu.test(m.language) ? 'صفحه‌های نسخهٔ مرجع' : 'Reference pages';
   const nav = `<nav epub:type="toc" id="toc" role="doc-toc"><h1>${text(labels.tocTitle)}</h1><ol>${contents}</ol></nav>`
-    + (pages.length ? `<nav epub:type="page-list" role="doc-pagelist"><h2>${caption}</h2><ol>${pages.join('')}</ol></nav>` : '');
+    + (pages.length ? `<nav epub:type="page-list" role="doc-pagelist" hidden="hidden"><h2>${caption}</h2><ol>${pages.join('')}</ol></nav>` : '');
   add('nav.xhtml', document(m, labels.tocTitle, nav, 'frontmatter'), 'nav');
   const fonts = context.fonts ? includeFonts(files, config, add) : '';
   add('style.css', fonts + stylesheet, '', 'text/css');
