@@ -8,6 +8,7 @@ import {
   applyBidiSpecToElement,
   createBidiSpec,
   segmentBidiText,
+  segmentCodeText,
 } from '../src/bidi.mjs';
 import { transformReadme } from '../src/transform.mjs';
 
@@ -190,6 +191,39 @@ test('Persian punctuation separates Latin words', () => {
     ['بردار (۲، ۶) و [۲، ۶]', ['(۲، ۶)', '[۲، ۶]']],
     ['روی GPU؟ با CPU! یا RAM: «KV»', ['GPU', 'CPU', 'RAM', 'KV']],
   ]) assert.deepEqual(isolates(text), expected, text);
+});
+
+test('an apostrophe stays in a Latin name, and a term keeps its Latin explanation', () => {
+  for (const text of ["Let's build GPT", "Cohen's Kappa", 'Little’s law']) assert.deepEqual(isolates(`متن ${text} متن`), [text]);
+  assert.deepEqual(isolates("بین 'GPT' و 'my model'"), ['GPT', 'my model']);
+
+  const runs = (text, options) => segmentBidiText(text, '', options).filter(({ direction }) => direction).map((run) => run.text);
+  const text = 'مدل LLM (Large Language Model) و تقطیر (Distillation)';
+  assert.deepEqual(runs(text), ['LLM', '(Large Language Model)', '(Distillation)']);
+  assert.deepEqual(runs(text, { terms: true }), ['LLM (Large Language Model)', '(Distillation)']);
+  assert.deepEqual(runs('LLM (مدل زبانی)', { terms: true }), ['LLM']);
+});
+
+test('each Persian string, comment and output cell in code is one RTL piece', () => {
+  // ⟦…⟧ is an RTL piece, and ⟨…⟩ is an LTR run in it.
+  const mark = ({ text, direction, segments }) => (segments ? `⟦${segments.map(mark).join('')}⟧` : direction ? `⟨${text}⟩` : text);
+  for (const expected of [
+    'DAYS = ["⟦دوشنبه⟧", "⟦سه‌شنبه⟧"]',
+    "scores = {'⟦الف⟧': [1, 5], '⟦ب⟧': [5, 2]}",
+    'print("⟦نرخ نداریم.⟧")',
+    'print(f"⟦جواب⟧ {name}: ⟦میانگین⟧ {average:.1f}، {verdict}")',
+    'print("⟦راهنمای فروشگاه⟧\\n{context}\\n⟦سوال⟧")',
+    'x = 1  # ⟦⟨GPU⟩ چیه؟ مثل ⟨2027-03-21⟩⟧',
+    '{"total": "⟦⟨۲٬۵۰۰٬۰۰۰⟩ تومان⟧", "note": null}',
+    'notebook = """\n⟦صفحه ⟨۳⟩، قورمه‌سبزی.⟧\n"""',
+    'token  ⟦سلام⟧  ⟦دنیا (جهان)⟧  12',
+    'print("plain", 2)  # plain',
+  ]) {
+    const code = expected.replace(/[⟦⟧⟨⟩]/gu, '');
+    const segments = segmentCodeText(code);
+    assert.equal(segments.map(({ text }) => text).join(''), code);
+    assert.equal(segments.map(mark).join(''), expected);
+  }
 });
 
 test('currency keeps its prefix in RTL table cells and highlighted output comments', async () => {

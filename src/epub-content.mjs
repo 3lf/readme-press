@@ -214,8 +214,8 @@ export function contentFiles(config, chapters, context, add) {
     const dest = chapter.targets.get(chapter.slug);
     if (!dest) throw new Error(`Missing chapter title in ${chapter.file}.`);
     const items = chapter.subheadings.filter((h) => h.depth === 2 && h.text)
-      .map((h) => `<li><a href="${chapter.targets.get(h.slug)}">${wrapLatinHtml(h.text)}</a></li>`).join('');
-    entries.push(`<li><a href="${dest}">${wrapLatinHtml(chapter.title)}</a>${items ? `<ol>${items}</ol>` : ''}</li>`);
+      .map((h) => `<li><a href="${chapter.targets.get(h.slug)}">${wrapLatinHtml(h.text, { terms: true })}</a></li>`).join('');
+    entries.push(`<li><a href="${dest}">${wrapLatinHtml(chapter.title, { terms: true })}</a>${items ? `<ol>${items}</ol>` : ''}</li>`);
     links += count;
   }
   return { links, contents: entries.join(''), visual };

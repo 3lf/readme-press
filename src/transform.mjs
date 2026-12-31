@@ -16,7 +16,7 @@ import rehypeStringify from 'rehype-stringify';
 import { visit, SKIP, EXIT } from 'unist-util-visit';
 import { toString as mdastToString } from 'mdast-util-to-string';
 import { createSecurityDefaults } from './defaults.mjs';
-import { analyzeBidiText, BIDI_CONTROL_RE, segmentBidiText } from './bidi.mjs';
+import { analyzeBidiText, BIDI_CONTROL_RE, segmentBidiText, segmentCodeText } from './bidi.mjs';
 import { renderMermaid } from './mermaid.mjs';
 import { highlight } from './highlight.mjs';
 import { escapeHtmlAttribute, escapeHtmlText, sanitizeRawHtml } from './html.mjs';
@@ -59,10 +59,24 @@ function bidiClasses(value) {
 }
 
 /** Wraps technical LTR phrases in <bdi> without changing source order. */
-export function wrapLatinHtml(text) {
-  return segmentBidiText(text).map((segment) => {
+export function wrapLatinHtml(text, options) {
+  return segmentBidiText(text, '', options).map((segment) => {
     if (!segment.direction) return escapeHtmlText(segment.text);
     return `<bdi dir="${segment.direction}" class="${bidiClasses(segment.text).join(' ')}">${escapeHtmlText(segment.text)}</bdi>`;
+  }).join('');
+}
+
+// Keep mixed RTL examples in source order. Splitting every technical run
+// reverses adjacent operators and times. A single-token backtick span is
+// an explicit code unit, though, and needs isolation for trailing slashes.
+function renderRtlLine(line) {
+  return line.split(/(`[^`\n]+`)/u).map((part) => {
+    if (!/^`[^`\s]+`$/u.test(part)) return escapeHtmlText(part);
+    const token = part.slice(1, -1);
+    const segments = segmentBidiText(token);
+    return segments.length === 1 && segments[0].direction === 'ltr'
+      ? `<bdi dir="ltr" class="${bidiClasses(part).join(' ')}">${escapeHtmlText(part)}</bdi>`
+      : escapeHtmlText(part);
   }).join('');
 }
 
@@ -72,22 +86,29 @@ function renderMixedBidiLines(value, documentDirection) {
       context: 'text-fence-line',
       documentDirection,
     });
-    // Keep mixed RTL examples in source order. Splitting every technical run
-    // reverses adjacent operators and times. A single-token backtick span is
-    // an explicit code unit, though, and needs isolation for trailing slashes.
-    const content = bidi.direction === 'rtl'
-      ? line.split(/(`[^`\n]+`)/u).map((part) => {
-        if (!/^`[^`\s]+`$/u.test(part)) return escapeHtmlText(part);
-        const token = part.slice(1, -1);
-        const segments = segmentBidiText(token);
-        return segments.length === 1 && segments[0].direction === 'ltr'
-          ? `<bdi dir="ltr" class="${bidiClasses(part).join(' ')}">${escapeHtmlText(part)}</bdi>`
-          : escapeHtmlText(part);
-      }).join('')
-      : escapeHtmlText(line);
+    const content = bidi.direction === 'rtl' ? renderRtlLine(line) : escapeHtmlText(line);
     const empty = line ? '' : ' bidi-line--empty';
     return `<span class="bidi-line${empty}" dir="${bidi.direction}" data-bidi-kind="${bidi.kind}">${content}</span>`;
   }).join('');
+}
+
+// Code in an EPUB page. A Persian piece and a Latin run have their own direction, and the text stays the same.
+const codeToHast = (segments) => segments.map(({ text, direction, segments: inner }) => (direction
+  ? { type: 'element', tagName: 'bdi', properties: { dir: direction }, children: codeToHast(inner ?? [{ text }]) }
+  : { type: 'text', value: text }));
+
+// An EPUB keeps the line ends of a fence as text, so that a copy is equal to the source.
+function renderEpubFence(value, direction, documentDirection) {
+  if (direction === 'ltr') {
+    return unified().use(rehypeStringify).stringify({ type: 'root', children: codeToHast(segmentCodeText(value)) });
+  }
+  return value.split('\n').map((line) => {
+    if (analyzeBidiText(line, { context: 'text-fence-line', documentDirection }).direction === 'ltr') {
+      return `<bdi dir="ltr">${escapeHtmlText(line)}</bdi>`;
+    }
+    // An English sentence in quotes keeps its own last mark.
+    return renderRtlLine(line).replace(/(?<=[«“])[A-Za-z][^«»“”<>\p{Script=Arabic}]*[.?!](?=[»”])/gu, '<bdi dir="ltr">$&</bdi>');
+  }).join('\n');
 }
 
 function startsWithLatinProse(value) {
@@ -95,8 +116,8 @@ function startsWithLatinProse(value) {
   return /^[A-Za-z][A-Za-z'’-]*(?:[ \t]+[A-Za-z][A-Za-z'’-]*){3,}(?:[ \t]|[.,:;!?]|$)/u.test(firstLine);
 }
 
-function wrapBidiInHastText(node, before) {
-  return segmentBidiText(node.value, before).map((segment) => {
+function wrapBidiInHastText(node, before, options) {
+  return segmentBidiText(node.value, before, options).map((segment) => {
     if (!segment.direction) return { type: 'text', value: segment.text };
     return {
       type: 'element', tagName: 'bdi',
@@ -128,7 +149,34 @@ function isolateCurrencyInHast(node) {
   });
 }
 
-function isolateBidiDescendants(node) {
+// The words of a line without Persian text change places when an RTL page wraps it. Make the line one LTR run.
+// A Persian number with a Latin unit, such as ۲۴ GiB, keeps its order from right to left.
+function isolateLatinLines(node) {
+  const lines = [[]];
+  for (const child of node.children) {
+    const block = /^(?:br|p|div|[uod]l|table|pre|blockquote|figure|h[1-6])$/u.test(child.tagName);
+    if (block && child.children) isolateLatinLines(child);
+    if (block) lines.push([child], []);
+    else lines.at(-1).push(child);
+  }
+  node.children = lines.flatMap((line) => {
+    const texts = [];
+    visit({ type: 'root', children: line }, 'text', ({ value }) => { if (value.trim()) texts.push(value); });
+    const text = texts.join('');
+    if (!/[A-Za-z]/u.test(text) || /[\p{Script=Arabic}،؛؟«»]/u.test(text)) return line;
+    // The next pass makes one run of a line such as "Acceptance rate".
+    if (texts.length === 1 && segmentBidiText(text.trim(), '', { terms: true }).length === 1) return line;
+    const words = (child) => hastText(child).trim();
+    const start = line.findIndex(words), end = line.findLastIndex(words) + 1;
+    const run = {
+      type: 'element', tagName: 'bdi', properties: { dir: 'ltr', className: ['bidi-isolate', 'latin-isolate'] },
+      children: line.slice(start, end),
+    };
+    return [...line.slice(0, start), run, ...line.slice(end)];
+  });
+}
+
+function isolateBidiDescendants(node, options) {
   if (!node.children) return;
   const skip = new Set(['bdi', 'code', 'pre', 'svg', 'style', 'script']);
   let before = '';
@@ -136,8 +184,8 @@ function isolateBidiDescendants(node) {
     // A formula or a link can split a sentence into several text nodes.
     const context = before;
     before = child.tagName === 'br' ? '' : context + hastText(child);
-    if (child.type === 'text') return wrapBidiInHastText(child, context);
-    if (child.type === 'element' && !skip.has(child.tagName)) isolateBidiDescendants(child);
+    if (child.type === 'text') return wrapBidiInHastText(child, context, options);
+    if (child.type === 'element' && !skip.has(child.tagName)) isolateBidiDescendants(child, options);
     return [child];
   });
 }
@@ -389,9 +437,18 @@ export function selectBook(tree, structure) {
 
 function cleanChapterMdast(nodes, ctx) {
   const out = [];
+  const directions = []; // One item for each open <div>.
   for (const n of nodes) {
-    if (isNoiseHtml(n)) continue;
+    if (isNoiseHtml(n)) {
+      for (const [tag] of n.value.matchAll(/<\/?div\b[^>]*>/giu)) {
+        if (tag.startsWith('</')) directions.pop();
+        else directions.push(tag.match(/\bdir=["']?(\w+)/iu)?.[1]);
+      }
+      continue;
+    }
     if (n.type === 'thematicBreak') continue; // decorative --- separators
+    // An author can wrap program output in <div dir="ltr">. Then Persian cells do not make it an RTL text.
+    if (n.type === 'code') n.data = { ...n.data, ltr: directions.findLast(Boolean) === 'ltr' };
     out.push(n);
   }
   const root = { type: 'root', children: out };
@@ -578,13 +635,16 @@ async function renderCodeBlocks(root, ctx) {
     } else if (ctx.epub) {
       // A reader can copy the original indentation, including blank lines.
       const prose = !lang || lang === 'prompt' || lang === 'text';
-      const dir = prose ? analyzeBidiText(node.value, {
+      const dir = prose && !node.data?.ltr ? analyzeBidiText(node.value, {
         context: 'text-fence', documentDirection: ctx.documentDirection,
       }).direction : 'ltr';
       const columns = prose ? columnCount(node.value) : 0;
+      const html = renderEpubFence(node.value, dir, ctx.documentDirection);
+      // A Persian prompt or message in a fence is text, not code. A parser drops the first line end in <pre>.
       parent.children[index] = {
         type: 'html',
-        value: `<pre dir="${dir}"${columns ? ` data-rp-columns="${columns}"` : ''}><code dir="${dir}">${escapeHtmlText(node.value)}</code></pre>`,
+        value: dir === 'rtl' ? `<pre dir="rtl">\n${html}</pre>`
+          : `<pre dir="ltr"${columns ? ` data-rp-columns="${columns}"` : ''}><code dir="ltr">${html}</code></pre>`,
       };
     } else if (['python', 'bash', 'powershell', 'json', 'js', 'javascript', 'yaml'].includes(lang)) {
       const html = await highlight(node.value, lang);
@@ -820,7 +880,8 @@ function hastPasses(tree, ctx, footnotes) {
   visit(tree, 'element', (node) => {
     if (!blocks.includes(node.tagName)) return;
     if (['h2', 'h3', 'h4'].includes(node.tagName)) groupMixedHeadingTerm(node);
-    isolateBidiDescendants(node);
+    if (ctx.epub) isolateLatinLines(node);
+    isolateBidiDescendants(node, { terms: ctx.epub });
     return SKIP;
   });
 
@@ -870,7 +931,14 @@ function hastPasses(tree, ctx, footnotes) {
     if (node.tagName === 'code') {
       const cls = node.properties.className;
       const inShiki = Array.isArray(cls) && cls.some((c) => String(c).startsWith('shiki'));
-      if (!inShiki && !(ctx.epub && node.properties.dir)) node.properties.dir = 'ltr';
+      if (inShiki || (ctx.epub && node.properties.dir)) return;
+      node.properties.dir = 'ltr';
+      if (!ctx.epub || node.children.length !== 1 || node.children[0].type !== 'text') return;
+      const segments = segmentCodeText(node.children[0].value);
+      const [{ direction, segments: inner }] = segments;
+      const prose = segments.length === 1 && direction; // A Persian prompt between two backticks is a sentence.
+      if (prose) node.properties.dir = direction;
+      node.children = codeToHast(prose ? inner : segments);
     }
   });
 

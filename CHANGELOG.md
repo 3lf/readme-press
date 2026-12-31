@@ -9,6 +9,11 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 ### Fixed
 
 - Small pictures in an EPUB table keep their size. The bars of a chart all had the size of an icon, so they did not show their values.
+- Persian text in the code and output of an EPUB keeps its reading order.
+  Before, a list of names showed its last name first, and a full stop stood before the first word of its sentence.
+- A Persian prompt or message in a code block of an EPUB has the font of the text. It was small and hard to read.
+- In a Persian EPUB, an English paragraph and a term such as LLM (Large Language Model) stay in order when they wrap.
+- A phrase with an apostrophe, such as "Let's build GPT", keeps its order in Persian text. This also applies to a PDF.
 
 ## [0.5.0] - 2026-12-31
 

@@ -29,6 +29,8 @@ Readers can override the fonts.
 - Keep the text of your links and images meaningful. Decorative images can use empty alternative text.
 - A picture with a `width` and with a `height` of not more than 16 keeps this size. Use it for the bars of a chart in a table.
 - The exporter keeps the original code indentation. Long lines can wrap on screen.
+- In a Persian book, a block without a programming language can hold a prompt or a message. It has the font of the text.
+  If such a block shows program output with Persian words, put it in `<div dir="ltr">`. Then its columns run from left to right.
 - In a block without a programming language, three or more rows with wide spaces are a text table.
   If its rows do not fit on a narrow page, it gets a smaller font, but not below 9px at the default text size.
   A longer table keeps the normal size, and its rows wrap. Program code and Persian text do not change.
