@@ -2,7 +2,7 @@
 // Apple Books applies its text size again to a font size in cqi or vw, so those units overflow.
 const rooms = Array.from({ length: 56 }, (_, i) => (48 * 0.96 ** i).toFixed(1));
 const steps = rooms.slice(1).map((em, i) => (
-  `@container (max-width: ${rooms[i]}em) { .equation > *, .table-wrap > table { --room: ${em}; } }`)).join('\n');
+  `@container (max-width: ${rooms[i]}em) { .equation > *, .columns > code, .table-wrap > table { --room: ${em}; } }`)).join('\n');
 
 export const stylesheet = `
 
@@ -22,14 +22,15 @@ code { font-family: monospace; font-size: .89em; }
 pre { margin: 1.3em 0; border-inline-start: .2em solid #279c8b; background: rgba(113,143,172,.11);
   padding: .8em; text-align: start; line-height: 1.5; white-space: pre-wrap;
   word-wrap: break-word; overflow-wrap: anywhere; tab-size: 4; }
+@media (max-width: 30em) { .columns { padding-inline: .4em; } } /* A text table needs the room. */
 pre code { white-space: inherit; }
 figure { margin: 1.2em 0; text-align: center; break-inside: avoid; }
 img { max-width: 100%; height: auto; vertical-align: middle; }
 figure img { max-height: 85vh; object-fit: contain; }
 .formula { display: inline-block; max-width: 100%; vertical-align: middle; }
 .equation { display: block; margin: 1em 0; text-align: center; break-inside: avoid; }
-.equation, .table-wrap { container-type: inline-size; }
-td .equation, th .equation { container-type: normal; }
+.equation, .columns, .table-wrap { container-type: inline-size; }
+td .equation, th .equation, td .columns, th .columns { container-type: normal; }
 /* Without this rule, Chromium makes a table column narrower than a formula in it. */
 math { overflow-wrap: normal; }
 /* The parts of a wide formula wrap like words. In a display formula, the next line is indented. */
@@ -38,7 +39,7 @@ math { overflow-wrap: normal; }
 .parts.equation bdi { padding-inline-start: 1em; text-align: start; }
 .parts.equation bdi > :first-child { margin-inline-start: -1em; }
 .parts.equation math { margin-block: .2em; }
-/* Make a formula or a table smaller if it does not fit. --width is an estimate in em. */
+/* Make a formula, a table or a text table smaller if it does not fit. --width is an estimate in em. */
 @supports (container-type: inline-size) {
 .equation > * { font-size: calc(1em * min(1, var(--room, 99) / var(--width, 1))); }
 /* Each column is as wide as its longest word. Below 60% of the font size, words can break.
@@ -46,6 +47,12 @@ math { overflow-wrap: normal; }
 .table-wrap > table { font-size: calc(.94em * clamp(.6, var(--room, 99) / var(--width, 1), 1)); }
 .table-wrap code { font-size: .723em; }
 .table-wrap th, .table-wrap td { --column: 0; min-width: calc(1em * var(--column) * min(1, var(--room, 99) / var(--width, 1) / .6)); }
+/* Keep the columns of a text table. The smallest size is 9px, .778 of the normal 11.6px. After that,
+   set the letters up to 6% closer. If the rows still do not fit (--long is 1), keep the normal size. */
+.columns > code { --normal: var(--code, .89); --least: calc(.778 * var(--normal)); --fit: calc(var(--room, 99) / var(--width));
+  --long: clamp(0, 999 * (.94 * var(--least) - var(--fit)), 1);
+  font-size: calc(1em * max(clamp(var(--least), var(--fit), var(--normal)), var(--long) * var(--normal)));
+  letter-spacing: calc(.6em * clamp(-.06, var(--fit) / var(--least) - 1, 0) * (1 - var(--long))); }
 ${steps}
 }
 .formula img { background: white; padding: .12em; box-sizing: border-box; }

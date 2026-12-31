@@ -24,6 +24,7 @@ Read the notes under "Changed" before you upgrade.
 - Export a separate EPUB 3 with reflowable text. Choose MathML or images for equations.
   Add the bundled fonts or the page numbers of a PDF edition if you need them.
   Wide formulas and tables fit a narrow page, and all text stays visible at a page break.
+  The columns of program output stay in place on a phone if all rows fit.
   The picture for `--cover` is the complete cover, so it must contain the title and the author.
 - Check PDF text in its own page region with `proof`. Compare Poppler and PDFium results if necessary.
 - Find a printed page or a source line with `locate`. Add PDF page labels and a repository link in the footer.
@@ -32,6 +33,7 @@ Read the notes under "Changed" before you upgrade.
 - Check output excerpts against local JSON recordings. Attach explanations to specific code lines and keep them outside the code.
 - Check exercise, hint and answer links with `study`. Generate a bilingual Markdown index with optional page numbers.
 - Assemble local files for several volumes with `collection`. Check editions, file names and hashes before publication.
+- A `powershell` code fence in a PDF gets the same colored code panel as `bash`.
 
 ### Changed
 

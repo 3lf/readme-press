@@ -162,6 +162,19 @@ test('EPUB records the longest word of each table column, also below a title abo
   assert.doesNotMatch(doc, /tabindex/u);
 });
 
+test('EPUB records the width of a text table, but not of code, Persian text or two rows', async (t) => {
+  const table = ['model     loss    time', 'small     2.31    10 s', 'large     1.87    95 s'];
+  const code = ['a = 1  # one', 'b = 2  # two', 'c = 3  # three'];
+  const persian = ['مدل  خطا', 'کوچک  ۲', 'بزرگ  ۱'];
+  const fences = [['', table], ['text', ['A title above the table', ...table]], ['python', code], ['text', persian], ['text', table.slice(1)]];
+  const o = book(t, { 'a.md': ['# A', ...fences.map(([lang, lines]) => `\`\`\`${lang}\n${lines.join('\n')}\n\`\`\``)].join('\n\n') });
+  await runEpub(o);
+  const blocks = [...open(o.out).xml('chapter-1.xhtml').matchAll(/<pre dir="(\w+)"([^>]*)><code dir="\1">([^<]*)<\/code><\/pre>/gu)];
+  const marked = ' style="--width:13.2" class="columns"';
+  assert.deepEqual(blocks.map(([, , attributes]) => attributes), [marked, marked, '', '', '']);
+  assert.deepEqual(blocks.map(([, , , text]) => text), fences.map(([, lines]) => lines.join('\n')));
+});
+
 test('EPUB keeps relative links for a single source on the requested revision', async (t) => {
   const o = book(t, {
     'guide.md': '# Intro\n\n# Contents\n\n# Start\n\n[Data](values.txt)',

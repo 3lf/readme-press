@@ -121,7 +121,7 @@ test('EPUB covers keep their proportions when a reader starts with a short frame
 });
 
 // Open the first chapter of a new EPUB as a reader does: the real XHTML with its style sheet.
-async function openChapter(t, markdown) {
+async function openChapter(t, markdown, options) {
   const dir = mkdtempSync(join(tmpdir(), 'press-page-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const configFile = join(dir, 'book.mjs');
@@ -131,7 +131,7 @@ async function openChapter(t, markdown) {
   }));
   writeFileSync(join(dir, 'a.md'), '# A\n\n' + markdown);
   const out = join(dir, 'book.epub');
-  await runEpub({ configFile, out });
+  await runEpub({ configFile, out, ...options });
   for (const [name, bytes] of Object.entries(unzipSync(readFileSync(out)))) {
     mkdirSync(dirname(join(dir, name)), { recursive: true });
     writeFileSync(join(dir, name), bytes);
@@ -227,5 +227,47 @@ test('EPUB tables continue on the next page, and a narrow page keeps their words
         if (size === 100) assert.deepEqual(broken.filter((word) => !word.includes('_')), [], label);
       }
     }
+  }
+});
+
+test('EPUB text tables get a smaller font on a phone only if their rows then fit, and code does not change', async (t) => {
+  const table = (cells) => [1, 2, 3].map((n) => `row ${n}` + `${n}.25`.padStart(9).repeat(cells)).join('\n');
+  const code = 'first = 1  # one\nsecond = 2  # two\nthird = 3  # three';
+  const markdown = ['```text', table(6), '```', '', '```text', table(10), '```', '', '```python', code, '```'].join('\n');
+  for (const fonts of [false, true]) {
+    const page = await openChapter(t, markdown, { fonts });
+    const blocks = async (width, size) => {
+      await page.setViewport({ width, height: 700 });
+      return page.evaluate((size) => {
+        document.documentElement.style.fontSize = size + '%';
+        document.body.style.margin = 0;
+        return [...document.querySelectorAll('pre > code')].map((node) => {
+          const text = node.firstChild;
+          const edge = node.parentElement.getBoundingClientRect().right;
+          const range = document.createRange();
+          const boxes = ({ index, 0: part }) => {
+            range.setStart(text, index);
+            range.setEnd(text, index + part.length);
+            return [...range.getClientRects()];
+          };
+          const lines = [...text.data.matchAll(/.+/gu)].map(boxes); // One box for each line on the screen.
+          const words = [...text.data.matchAll(/\S+/gu)].flatMap(boxes);
+          return {
+            size: Math.round(10 * Number.parseFloat(getComputedStyle(node).fontSize)) / 10,
+            padding: getComputedStyle(node.parentElement).paddingLeft,
+            rows: Math.max(...lines.map((boxes) => boxes.length)),
+            inside: words.every((box) => box.right <= edge),
+          };
+        });
+      }, size);
+    };
+    const [short, long, python] = await blocks(347, 100);
+    assert.equal(short.rows, 1); // 59 characters do not fit at the normal size.
+    assert.ok(short.size >= 9 && short.size < 11);
+    assert.equal(long.size, 11.6); // 95 characters do not fit at 9px, too.
+    assert.ok(long.rows > 1);
+    assert.deepEqual([python.size, python.padding], [11.6, fonts ? '12.8px' : '10.4px']); // The padding is .8em.
+    assert.deepEqual((await blocks(744, 100)).map(({ size, rows }) => [size, rows]), [[11.6, 1], [11.6, 1], [11.6, 1]]);
+    for (const { size, inside } of [short, long, python, ...await blocks(347, 200)]) assert.ok(size >= 9 && inside);
   }
 });
