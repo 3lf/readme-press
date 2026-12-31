@@ -14,6 +14,8 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 - A Persian prompt or message in a code block of an EPUB has the font of the text. It was small and hard to read.
 - In a Persian EPUB, an English paragraph and a term such as LLM (Large Language Model) stay in order when they wrap.
 - A phrase with an apostrophe, such as "Let's build GPT", keeps its order in Persian text. This also applies to a PDF.
+- With `--fonts`, code in an EPUB uses JetBrains Mono, and its Persian words use Vazirmatn. Before, the reader app chose the font.
+- Code in a sentence or a table of an EPUB has almost the size of the text beside it. It was much smaller.
 
 ## [0.5.0] - 2026-12-31
 

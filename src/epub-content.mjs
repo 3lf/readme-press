@@ -61,14 +61,15 @@ const markSize = ({ tagName, properties: p }) => (tagName === 'img' && p.width >
   ? [p.width / 16, p.height / 16] : null);
 
 // Estimate the longest word of a table cell in em. The font of the reader is unknown and a header
-// is bold, so add 10%. A word of more than 8em can break, for example a file name. A formula cannot.
+// is bold, so add 10%. In code, each letter is as wide as a digit. A word of more than 8em can break,
+// for example a file name. A formula cannot.
 function longestWord(cell, equations) {
   let line = '', width = 0, marks = 0;
-  visit(cell, (node) => {
+  visit(cell, (node, _index, parent) => {
     const formula = node.properties?.dataRpFormula, mark = markSize(node);
     if (mark) width = Math.max(width, marks += mark[0]); // Keep a row of marks on one line.
     else if (node.type === 'text' || node.tagName === 'br') marks = 0;
-    if (node.type === 'text') line += node.value;
+    if (node.type === 'text') line += parent.tagName === 'code' ? node.value.replace(/[^\s-]/gu, '0') : node.value;
     else if (formula != null || node.tagName === 'br') line += ' ';
     if (formula == null) return undefined;
     width = Math.max(width, equations[formula].width);

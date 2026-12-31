@@ -133,9 +133,7 @@ function includeFonts(files, config, add) {
   return rules.join('\n') + `
     body { font-family: Vazirmatn, sans-serif; }
     h1,h2,h3,h4,h5,h6 { font-family: Estedad, sans-serif; }
-    pre,code { font-family: JetBrainsMono, Vazirmatn, monospace; }
-    /* Browsers set plain monospace at 13px, but not a named font. This is .89em of 13px. */
-    pre { --code: .723; }`;
+    pre,code { font-family: JetBrainsMono, Vazirmatn, monospace; }`;
 }
 
 // Bind the archive to the public edition fields. Collection checks the value inside the OPF.
@@ -173,7 +171,7 @@ function archive(config, result, context, edition, modified, map) {
     + (pages.length ? `<nav epub:type="page-list" role="doc-pagelist" hidden="hidden"><h2>${caption}</h2><ol>${pages.join('')}</ol></nav>` : '');
   add('nav.xhtml', document(m, labels.tocTitle, nav, 'frontmatter'), 'nav');
   const fonts = context.fonts ? includeFonts(files, config, add) : '';
-  add('style.css', fonts + stylesheet, '', 'text/css');
+  add('style.css', stylesheet + fonts, '', 'text/css'); // The fonts win over the general names.
   for (const [href, image] of assets) files.set(href, { ...image, properties: href === coverImage ? 'cover-image' : '' });
 
   const identifier = epubIdentifier(edition);

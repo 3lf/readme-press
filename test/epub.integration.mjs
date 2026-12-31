@@ -266,7 +266,7 @@ test('EPUB text tables get a smaller font on a phone only if their rows then fit
     assert.ok(short.size >= 9 && short.size < 11);
     assert.equal(long.size, 11.6); // 95 characters do not fit at 9px, too.
     assert.ok(long.rows > 1);
-    assert.deepEqual([python.size, python.padding], [11.6, fonts ? '12.8px' : '10.4px']); // The padding is .8em.
+    assert.deepEqual([python.size, python.padding], [11.6, '12.8px']); // The padding is .8em.
     assert.deepEqual((await blocks(744, 100)).map(({ size, rows }) => [size, rows]), [[11.6, 1], [11.6, 1], [11.6, 1]]);
     for (const { size, inside } of [short, long, python, ...await blocks(347, 200)]) assert.ok(size >= 9 && inside);
   }
@@ -311,4 +311,26 @@ test('EPUB code, output and English lines keep their reading order, and a Persia
   }));
   assert.equal(prompt.fontFamily, text.fontFamily);
   assert.ok(prompt.size >= 0.9 * text.size && prompt.size <= text.size);
+});
+
+test('EPUB code uses the bundled fonts, and code in a sentence has almost the size of the text', async (t) => {
+  const markdown = ['متن `main.py` متن', '', '```python', 'day = "دوشنبه"', 'first != last', '```', '', '| فایل |', '|---|', '| `main.py` |'].join('\n');
+  for (const fonts of [false, true]) {
+    const page = await openChapter(t, markdown, { language: 'fa', fonts });
+    const { sizes, families, loaded } = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const styles = ['p code', 'td code', 'pre code'].map((selector) => {
+        const node = document.querySelector(selector);
+        return [node, node.closest('p, td, body')].map((element) => getComputedStyle(element));
+      });
+      return {
+        sizes: styles.map(([code, text]) => Math.round(100 * Number.parseFloat(code.fontSize) / Number.parseFloat(text.fontSize))),
+        families: [...new Set(styles.map(([code]) => code.fontFamily.replaceAll('"', '')))],
+        loaded: [...document.fonts].filter(({ status }) => status === 'loaded').map(({ family }) => family.replaceAll('"', '')),
+      };
+    });
+    assert.deepEqual(sizes, [90, 90, 72]); // A block of code is smaller, so that more of its lines fit.
+    assert.deepEqual(families, [fonts ? 'JetBrainsMono, Vazirmatn, monospace' : 'monospace, monospace']);
+    if (fonts) assert.ok(loaded.includes('JetBrainsMono') && loaded.includes('Vazirmatn'), loaded.join());
+  }
 });

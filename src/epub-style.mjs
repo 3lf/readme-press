@@ -18,15 +18,17 @@ p { margin: .85em 0; orphans: 2; widows: 1; }
 ol,ul { padding-inline-start: 1.5em; }
 /* Some readers set break-word for links. Then a long link makes a table column too wide. */
 a { color: #005966; text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere; }
-code { font-family: monospace; font-size: .89em; }
+/* With one generic name, a browser starts from 13px and not from the size of the text. */
+pre,code { font-family: monospace, monospace; font-variant-ligatures: none; } /* Show != and not one sign. */
+code { font-size: .9em; }
 pre { margin: 1.3em 0; border-inline-start: .2em solid #279c8b; background: rgba(113,143,172,.11);
   padding: .8em; text-align: start; line-height: 1.5; white-space: pre-wrap;
   word-wrap: break-word; overflow-wrap: anywhere; tab-size: 4; }
 @media (max-width: 30em) { .columns { padding-inline: .4em; } } /* A text table needs the room. */
 /* A Persian prompt or message in a fence is text, not code. */
-pre[dir="rtl"], code[dir="rtl"] { font-family: inherit; font-size: .95em; }
+pre[dir="rtl"], code[dir="rtl"] { font-family: inherit; font-size: .95em; font-variant-ligatures: normal; }
 pre[dir="rtl"] { line-height: 1.9; }
-pre code { white-space: inherit; }
+pre code { font-size: .723em; white-space: inherit; }
 figure { margin: 1.2em 0; text-align: center; break-inside: avoid; }
 img { max-width: 100%; height: auto; vertical-align: middle; }
 figure img { max-height: 85vh; object-fit: contain; }
@@ -45,17 +47,14 @@ math { overflow-wrap: normal; }
 /* Make a formula, a table or a text table smaller if it does not fit. --width is an estimate in em. */
 @supports (container-type: inline-size) {
 .equation > * { font-size: calc(1em * min(1, var(--room, 99) / var(--width, 1))); }
-/* Each column is as wide as its longest word. Below 60% of the font size, words can break.
-   A browser starts from 13px and not 16px for monospace text, but not below a size with calc(). */
+/* Each column is as wide as its longest word. Below 60% of the font size, words can break. */
 .table-wrap > table { font-size: calc(.94em * clamp(.6, var(--room, 99) / var(--width, 1), 1)); }
-.table-wrap code { font-size: .723em; }
 .table-wrap th, .table-wrap td { --column: 0; min-width: calc(1em * var(--column) * min(1, var(--room, 99) / var(--width, 1) / .6)); }
-/* Keep the columns of a text table. The smallest size is 9px, .778 of the normal 11.6px. After that,
-   set the letters up to 6% closer. If the rows still do not fit (--long is 1), keep the normal size. */
-.columns > code { --normal: var(--code, .89); --least: calc(.778 * var(--normal)); --fit: calc(var(--room, 99) / var(--width));
-  --long: clamp(0, 999 * (.94 * var(--least) - var(--fit)), 1);
-  font-size: calc(1em * max(clamp(var(--least), var(--fit), var(--normal)), var(--long) * var(--normal)));
-  letter-spacing: calc(.6em * clamp(-.06, var(--fit) / var(--least) - 1, 0) * (1 - var(--long))); }
+/* Keep the columns of a text table. The normal size is .723em, 11.6px, and the smallest is .5625em, 9px. After
+   that, set the letters up to 6% closer. If the rows still do not fit (--long is 1), keep the normal size. */
+.columns > code { --fit: calc(var(--room, 99) / var(--width)); --long: clamp(0, 999 * (.94 * .5625 - var(--fit)), 1);
+  font-size: calc(1em * max(clamp(.5625, var(--fit), .723), var(--long) * .723));
+  letter-spacing: calc(.6em * clamp(-.06, var(--fit) / .5625 - 1, 0) * (1 - var(--long))); }
 ${steps}
 }
 .formula img { background: white; padding: .12em; box-sizing: border-box; }
