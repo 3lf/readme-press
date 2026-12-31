@@ -806,8 +806,10 @@ function hastPasses(tree, ctx, footnotes) {
   // 2.5) Prose, headings, and table cells: isolate mixed-script runs. Single
   // tokens also receive a no-break class, so names such as Persian-Phi and
   // values such as 400K stay intact without forcing long phrases onto one line.
+  // The PDF template isolates its own chapter titles.
+  const blocks = ['p', 'li', 'dt', 'dd', 'figcaption', 'h2', 'h3', 'h4', 'td', 'th', ...(ctx.epub ? ['h1'] : [])];
   visit(tree, 'element', (node) => {
-    if (!['p', 'li', 'dt', 'dd', 'figcaption', 'h2', 'h3', 'h4', 'td', 'th'].includes(node.tagName)) return;
+    if (!blocks.includes(node.tagName)) return;
     if (['h2', 'h3', 'h4'].includes(node.tagName)) groupMixedHeadingTerm(node);
     isolateBidiDescendants(node);
     return SKIP;

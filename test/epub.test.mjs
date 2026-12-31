@@ -151,6 +151,29 @@ test('trusted author HTML cannot transfer active content into the EPUB', async (
   assert.doesNotMatch(xml('chapter-1.xhtml'), /script|onclick|window\.fail|unsafe\(\)/iu);
 });
 
+test('EPUB titles, contents and sentences keep the order of Latin words in Persian text', async (t) => {
+  const title = 'بلوک Transformer؛ Attention، RMSNorm و SwiGLU';
+  const o = book(t, { 'a.md': [
+    `# ${title}`, '', '## روش Muon، muP و FP8', '', 'می‌شه $`2 + 3`$ KiB. توی کارت جا داره.', '',
+    'Read the guide. Then run the tests.', '', '## وقتی مدل خراب می‌شه (Model Collapse)', '',
+    'خطا (Loss = 2) و تابع `f(x)` و get(x) بمونه.',
+  ].join('\n') }, { math: true });
+  await runEpub(o);
+  const { xml } = open(o.out);
+  const marked = (value) => value.replace(/[A-Za-z][A-Za-z0-9]*/gu, (word) => `<bdi>${word}</bdi>`);
+  const plain = (value) => value.replace(/<bdi [^>]*>/gu, '<bdi>');
+  const chapter = plain(xml('chapter-1.xhtml')), nav = plain(xml('nav.xhtml'));
+  assert.ok(chapter.includes(`<title>${title}</title>`));
+  assert.ok(chapter.includes(`>${marked(title)}</h1>`));
+  assert.ok(nav.includes(`>${marked(title)}</a>`));
+  assert.ok(nav.includes(`>${marked('روش Muon، muP و FP8')}</a>`));
+  assert.ok(chapter.includes(' <bdi>KiB</bdi>. توی کارت'));
+  assert.ok(chapter.includes('<p><bdi>Read the guide. Then run the tests.</bdi></p>'));
+  assert.match(chapter, /خراب می‌شه \(<bdi>Model Collapse<\/bdi>\)<.*<\/h2>/u);
+  assert.ok(nav.includes('خراب می‌شه (<bdi>Model Collapse</bdi>)</a>'));
+  assert.match(chapter, /خطا \(<bdi>Loss = 2<\/bdi>\) و تابع .*f\(x\)<\/code> و <bdi>get\(x\)<\/bdi> بمونه/u);
+});
+
 test('single-file EPUB maps duplicate web names to the correct text and the contents', async (t) => {
   const o = book(t, { 'guide.md': [
     '# Intro', '', '[Contents](#quiz) [First](#quiz-1) [Last](#quiz-2) [Title](#rp-contents)', '',

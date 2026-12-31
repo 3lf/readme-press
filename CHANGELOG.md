@@ -31,6 +31,7 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 ### Fixed
 
 - Put the full stop of a Persian sentence on the correct side of a Latin word, also after a formula. English sentences and abbreviations such as U.S. stay whole.
+- Read lists of Latin names from right to left in EPUB chapter titles and contents. Keep brackets beside the Persian text when a name wraps.
 
 ## [0.4.0] - 2026-10-01
 
