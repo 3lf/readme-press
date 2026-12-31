@@ -7,6 +7,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { unzipSync } from 'fflate';
 import puppeteer from 'puppeteer';
+import sharp from 'sharp';
 import { stylesheet } from '../src/epub-style.mjs';
 import { runBuild } from '../src/build.mjs';
 import { runEpub } from '../src/epub.mjs';
@@ -121,7 +122,7 @@ test('EPUB covers keep their proportions when a reader starts with a short frame
 });
 
 // Open the first chapter of a new EPUB as a reader does: the real XHTML with its style sheet.
-async function openChapter(t, markdown, { language = 'en', ...options } = {}) {
+async function openChapter(t, markdown, { language = 'en', files = {}, ...options } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'press-page-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const configFile = join(dir, 'book.mjs');
@@ -129,7 +130,7 @@ async function openChapter(t, markdown, { language = 'en', ...options } = {}) {
     metadata: { title: 'Pages', author: 'Lee', edition: '1', language },
     source: ['a.md'], math: true, repository: { url: 'https://example.com/guide' },
   }));
-  writeFileSync(join(dir, 'a.md'), '# A\n\n' + markdown);
+  for (const [name, text] of Object.entries({ ...files, 'a.md': '# A\n\n' + markdown })) writeFileSync(join(dir, name), text);
   const out = join(dir, 'book.epub');
   await runEpub({ configFile, out, ...options });
   for (const [name, bytes] of Object.entries(unzipSync(readFileSync(out)))) {
@@ -311,4 +312,18 @@ test('EPUB code, output and English lines keep their reading order, and a Persia
   }));
   assert.equal(prompt.fontFamily, text.fontFamily);
   assert.ok(prompt.size >= 0.9 * text.size && prompt.size <= text.size);
+});
+
+test('a bar in an EPUB table fills its width, also in a reader that keeps the proportions of pictures', async (t) => {
+  const page = await openChapter(t, '| Name | Speed |\n|---|---|\n| One | <img src="bar.svg" width="80" height="8" alt=""> |', { files: {
+    'bar.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="8" viewBox="0 0 8 8" preserveAspectRatio="none"><rect width="8" height="8" fill="#f00"/></svg>',
+  } });
+  // Apple Books has this rule before the style sheet of a book.
+  await page.evaluate(() => document.head.insertAdjacentHTML('afterbegin', '<style>img { object-fit: contain; }</style>'));
+  await setPage(page, 390, 100, false);
+  const bar = await page.$('td img');
+  const { data, info } = await sharp(await bar.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const row = data.subarray(4 * info.width * 3, 5 * info.width * 3);
+  const red = Array.from({ length: info.width }, (_, x) => row[3 * x] > 200 && row[3 * x + 1] < 60).filter(Boolean).length;
+  assert.ok(red >= 74, `The bar shows ${red} of 80 pixels.`);
 });

@@ -9,6 +9,7 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 ### Fixed
 
 - Small pictures in an EPUB table keep their size. The bars of a chart all had the size of an icon, so they did not show their values.
+  Apple Books keeps the proportions of each picture, so it showed a thin line for each bar. Now it shows the complete bar, too.
 - Persian text in the code and output of an EPUB keeps its reading order.
   Before, a list of names showed its last name first, and a full stop stood before the first word of its sentence.
 - A Persian prompt or message in a code block of an EPUB has the font of the text. It was small and hard to read.
