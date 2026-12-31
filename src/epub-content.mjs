@@ -60,23 +60,37 @@ function assignTargets(chapters) {
 const markSize = ({ tagName, properties: p }) => (tagName === 'img' && p.width > 0 && p.height > 0 && p.height <= 16
   ? [p.width / 16, p.height / 16] : null);
 
+// These units stay beside their number.
+const UNIT = '(?:[KMGTP]i?B(?:/s)?|[MGTP]?FLOPS?(?:/s)?|[kM]?W|[kMG]?Hz|m?s)';
+const AMOUNT_RE = new RegExp(`(?<=[0-9۰-۹]) (?=${UNIT}(?![\\w/]))`, 'gu');
+
+const isIcon = (node) => node.tagName === 'img' && !markSize(node) && Number(node.properties.width) <= 64;
+const isSide = (node) => isIcon(node) && /^(?:left|right)$/u.test(node.properties.align);
+
 // Estimate the longest word of a table cell in em. The font of the reader is unknown and a header
 // is bold, so add 10%. In code, each letter is as wide as a digit. A word of more than 8em can break,
 // for example a file name. A formula cannot.
 function longestWord(cell, equations) {
-  let line = '', width = 0, marks = 0;
+  const size = (word) => Math.min(8, 1.1 * textWidth(word));
+  let line = '', width = 0, marks = 0, icon = 0;
   visit(cell, (node, _index, parent) => {
     const formula = node.properties?.dataRpFormula, mark = markSize(node);
     if (mark) width = Math.max(width, marks += mark[0]); // Keep a row of marks on one line.
     else if (node.type === 'text' || node.tagName === 'br') marks = 0;
+    if (isIcon(node)) width = Math.max(width, icon = 2.3); // An icon is 1.8em wide and has a margin.
+    else if (node.tagName === 'br') icon = 0;
     if (node.type === 'text') line += parent.tagName === 'code' ? node.value.replace(/[^\s-]/gu, '0') : node.value;
     else if (formula != null || node.tagName === 'br') line += ' ';
+    if (icon && node.type === 'text' && node.value.trim()) { // Keep the first word beside its icon.
+      width = Math.max(width, icon + size(node.value.trim().split(/\s/u)[0]));
+      icon = 0;
+    }
     if (formula == null) return undefined;
     width = Math.max(width, equations[formula].width);
     return SKIP;
   });
-  const words = line.match(/[^\s\-\u2013\u2014]+[\-\u2013\u2014]*/gu) ?? []; // A line can break after a dash.
-  return Math.max(width, ...words.map((word) => Math.min(8, 1.1 * textWidth(word))));
+  const words = line.replace(AMOUNT_RE, '\u00a0').match(/[^ \t\r\n\-\u2013\u2014]+[\-\u2013\u2014]*/gu) ?? []; // A line can break after a dash.
+  return Math.max(width, ...words.map(size));
 }
 
 // A browser does not keep the words and numbers of a narrow column whole. Record the necessary
@@ -100,9 +114,26 @@ function measureTable(table, equations, styles) {
   styles.set(table, `--width:${(0.94 * columns.reduce((sum, em) => sum + em, 0)).toFixed(1)}`);
 }
 
+// A line must not start with the full stop after a formula. Put both in one span.
+function keepMarks(tree, equations) {
+  visit(tree, 'element', ({ properties, children }) => {
+    if (properties.className?.includes('stop')) return SKIP;
+    for (let i = children.length - 2; i >= 0; i -= 1) {
+      const [formula, next] = [children[i], children[i + 1]], id = formula.properties?.dataRpFormula;
+      if (id == null || equations[id].displayMode || next.type !== 'text') continue;
+      const [mark] = next.value.match(/^[.،؛:!?؟»)\]]{1,2}(?=\s|$)/u) ?? [];
+      if (!mark) continue;
+      const pair = { type: 'element', tagName: 'span', properties: { className: ['stop'] }, children: [formula, { type: 'text', value: mark }] };
+      children.splice(i, 2, pair, { type: 'text', value: next.value.slice(mark.length) });
+    }
+    return undefined;
+  });
+}
+
 function chapterContent(chapter, index, { images, epub, pageStarts }) {
   let hasMath = false, hasVisual = false, links = 0;
   const styles = new Map();
+  keepMarks(chapter.tree, epub.equations);
   function render(node) {
     if (node.type === 'text') return text(node.value);
     if (node.type !== 'element') return '';
@@ -164,7 +195,10 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
       add('alt', p.alt ?? '');
       const mark = markSize(node);
       if (mark) add('style', `width:${mark[0]}em;height:${mark[1]}em`);
-      else if (Number(p.width) <= 64) classes.add('small');
+      else if (isIcon(node)) {
+        classes.add('small');
+        if (isSide(node)) classes.add(p.align);
+      }
     }
     if (p.dataRpColumns) {
       classes.add('columns');
@@ -173,6 +207,7 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
     }
     if (tag === 'th') add('scope', p.scope === 'row' ? 'row' : 'col');
     if (tag === 'th' || tag === 'td') {
+      if (node.children.some((child) => [child, ...child.children ?? []].some(isSide))) classes.add('box');
       if (p.colSpan > 1) add('colspan', p.colSpan);
       if (p.rowSpan > 1) add('rowspan', p.rowSpan);
     }
@@ -195,9 +230,16 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
 // outside the LTR run, so it stays beside its Persian neighbour.
 const BRACKETS_RE = /(<bdi dir="ltr" class="bidi-isolate[^>]*>)\(([^<]*)\)<\/bdi>/gu;
 
+// A line must not end at the space after « or before a unit, or after the first hyphens of an option.
+// Only this place gets the span, so a very narrow column can still break the words beside it.
+const SPACE_RE = new RegExp(`(?:(?<=«) |(?<=<bdi [^>]*>[0-9۰-۹][^<]*</bdi>) (?=<bdi [^>]*>${UNIT}</bdi>))(?=[^<>]*<)`, 'gu');
+const CODE_RE = /(<pre\b[^>]*>)?<code dir="ltr">[^<]*<\/code>/gu;
+const KEEP = '<span class="keep">$&</span>';
+
 export function document(metadata, title, body, type = 'chapter') {
   const language = attr(metadata.language);
-  body = body.replace(BRACKETS_RE, '($1$2</bdi>)');
+  body = body.replace(BRACKETS_RE, '($1$2</bdi>)').replace(SPACE_RE, KEEP)
+    .replace(CODE_RE, (code, block) => (block ? code : code.replace(/(?<=[>\s])-{1,2}\w/gu, KEEP)));
   if (type === 'chapter') body = `<section epub:type="chapter" role="doc-chapter">${body}</section>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${language}" xml:lang="${language}" dir="${metadata.direction}">

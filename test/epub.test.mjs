@@ -143,6 +143,23 @@ test('a wide formula becomes complete MathML parts with the same elements in the
   assert.match(style, /^--width:[\d.]+;word-spacing:1.75em$/u);
 });
 
+test('an EPUB formula has a thin space beside a function name, but not before a bracket', () => {
+  for (const [tex, expected, extra] of [
+    [String.raw`\ln n`, 'ln_n', 1], [String.raw`2\ln 2`, '2_ln_2', 2], [String.raw`\ln\ln n`, 'ln_ln_n', 2], [String.raw`a = -\log_2 n`, 'a=−log2_n', 1],
+    [String.raw`\max_i x_i`, 'maxi_xi', 1], [String.raw`\frac{\ln n}{2}`, 'ln_n2', 0.72], [String.raw`\operatorname*{arg\,max}_x f`, 'arg\u2009maxx_f', 1],
+    [String.raw`(a)\ln\frac{(a)}{b}`, '(a)_ln_(a)b', 2], [String.raw`\min(a, b)`, 'min(a,b)', 0], [String.raw`\exp\left(x\right)`, 'exp(x)', 0],
+    [String.raw`\min\,x`, 'min\u2009x', 0], ['x^2 + y', 'x2+y', 0],
+  ]) {
+    const markup = katex.renderToString(tex, { output: 'mathml', throwOnError: true }).replace(/^<span class="katex">|<\/span>$/gu, '');
+    const { markup: result, width } = flowFormula(markup, false);
+    const spaces = '<mspace width="0.17em"></mspace>';
+    assert.equal(result.replace(/<annotation.*<\/annotation>/u, '').replaceAll(spaces, '_').replace(/<[^>]*>|[\u2061\u2063]/gu, ''), expected, tex);
+    assert.equal(result.replaceAll(spaces, ''), markup, tex); // Nothing else changes.
+    const plain = flowFormula(markup.replaceAll('\u2061', ''), false).width;
+    assert.ok(Math.abs(width - plain - extra * 0.17) < 1e-9, tex); // The estimate counts the spaces.
+  }
+});
+
 test('EPUB records the longest word of each table column, also below a title above all columns', async (t) => {
   const o = book(t, { 'a.md': ['# Tables',
     '| Model | Size |\n|---|---|\n| gpt-oss-20b | 131,072 |\n| `a_long_file_name.py` | $`1024 \\times 768`$ |',
@@ -155,7 +172,7 @@ test('EPUB records the longest word of each table column, also below a title abo
   const cells = [...doc.matchAll(/<(table|t[dh])\b(?:[^>]* style="([^"]*)")?/gu)];
   assert.deepEqual(cells.map(([, tag, style = '']) => `${tag} ${style}`.trim()), [
     'table --width:13.8', 'th --column:8.8', 'th --column:5.9', 'td', 'td', 'td', 'td', // The file name counts as 8em.
-    'table --width:7.1', 'td', 'td --column:2.8', 'td --column:4.8',
+    'table --width:9.4', 'td', 'td --column:2.8', 'td --column:7.2', // An amount and its unit count as one word.
     'table', 'td', 'td', 'td',
     'table --width:3.8', 'td --column:4.1', 'table', 'td',
   ]);
@@ -167,14 +184,16 @@ test('a small picture in an EPUB table keeps its size, and an icon has one size'
     '| One | 67<br><img src="chart.svg" width="4" height="7" alt=""> |',
     '| Two | 794<br><img src="chart.svg" width="98" height="7" alt=""> |',
     '| <img src="chart.svg" width="36" height="36" alt=""> | <img src="chart.svg" width="13" height="13" alt=""><img src="chart.svg" width="13" height="13" alt=""> |',
+    '', '<table><tr><td><img align="right" src="chart.svg" width="36" height="36" alt=""> Text</td></tr></table>',
   ].join('\n') });
   writeFileSync(join(o.dir, 'chart.svg'), '<svg width="8" height="8" xmlns="http://www.w3.org/2000/svg"><rect width="8" height="8"/></svg>');
   await runEpub(o);
   const doc = open(o.out).xml('chapter-1.xhtml');
   const pictures = [...doc.matchAll(/<img src="[^"]+" alt="" ([^>]+) \/>/gu)].map(([, attributes]) => attributes);
   const dot = 'style="width:0.8125em;height:0.8125em"';
-  assert.deepEqual(pictures, ['style="width:0.25em;height:0.4375em"', 'style="width:6.125em;height:0.4375em"', 'class="small"', dot, dot]);
+  assert.deepEqual(pictures, ['style="width:0.25em;height:0.4375em"', 'style="width:6.125em;height:0.4375em"', 'class="small"', dot, dot, 'class="small right"']);
   assert.match(doc, /--column:6\.9">/u); // The second column has room for its longest bar.
+  assert.match(doc, /<td style="--column:5\.6" class="box"><img[^>]*class="small right"/u); // An icon and the first word stand on one line.
 });
 
 test('EPUB records the width of a text table, but not of code, Persian text or two rows', async (t) => {
@@ -292,7 +311,7 @@ test('an English line, a Latin term or a phrase with an apostrophe is one run in
     '<p>⟨It is with the courier, and we expect it <a href="https://example.org/">tomorrow</a>.⟩</p>',
     '<p>مدل ⟨LLM (Large Language Model)⟩ و تقطیر (⟨Distillation⟩) رو ببین.</p>',
     '<td>⟨LLM (Large Language Model)⟩<br />مدل زبانی</td>',
-    '<td>⟨۲۴⟩ ⟨GiB⟩</td>', // A Persian amount reads from right to left.
+    '<td>⟨۲۴⟩<span class="keep"> </span>⟨GiB⟩</td>', // A Persian amount reads from right to left.
   ]) assert.ok(chapter.includes(expected), expected);
   assert.ok(marked(xml('nav.xhtml')).includes("متن ⟨Let's build GPT⟩</a>"));
 });
@@ -314,6 +333,27 @@ test('an EPUB gives a code line and its note the same number, and the link shows
   assert.deepEqual(text, [ // A reader without the style sheet still sees the line number.
     ['۱', '<span class="rp-line">خط ۲ · </span>ضرب دو ضلع.'], ['۲', '<span class="rp-line">خط ۴ · </span>خروجی عدد ۶.'],
   ]);
+});
+
+test('an EPUB uses the numerals of the book in lists, and short pairs stay on one line', async (t) => {
+  const fence = '```sh\nvllm --max-num-seqs 8\n```';
+  const text = 'یعنی $`x = 2`$. بعد « توکن» و « the» با `vllm --max-num-seqs 8` و ۲۴ GiB و ۳ GPU.\n\n| چی | کجا |\n|---|---|\n| ۱۴٫۹۶ GiB | فصل\u00a0۱ |';
+  for (const language of ['fa', 'en']) {
+    const o = book(t, { 'a.md': `# A\n\n1. One\n\n${text}\n\n${fence}` }, { math: true, metadata: { title: 'A', author: 'Lee', edition: '1', language } });
+    await runEpub({ ...o, fonts: true, releaseVersion: 'v1.0.0' });
+    const { xml } = open(o.out), persian = language === 'fa';
+    assert.equal(/^ol \{ list-style-type: persian; \}$/mu.test(xml('style.css')), persian);
+    assert.ok(xml('title.xhtml').includes(persian ? '<p><a href="fonts.xhtml">مجوز فونت‌ها</a></p>' : '<p><a href="fonts.xhtml" lang="en">Font licenses</a></p>'));
+    assert.ok(xml('title.xhtml').includes('<p><bdi dir="ltr">v1.0.0</bdi></p>')); // The version starts at the side of the other lines.
+    const chapter = xml('chapter-1.xhtml');
+    const space = '<span class="keep"> </span>';
+    for (const part of [`بعد «${space}توکن» و «${space}<bdi`, '<code dir="ltr">vllm <span class="keep">--m</span>ax-num-seqs 8</code> و']) assert.ok(chapter.includes(part), part);
+    assert.equal(chapter.match(new RegExp(`[۴۶]</bdi>${space}<bdi [^>]*>GiB</bdi>`, 'gu')).length, 2);
+    assert.match(chapter, /<bdi [^>]*>۳<\/bdi> <bdi [^>]*>GPU<\/bdi>/u); // This is not a unit.
+    assert.match(chapter, /<span class="stop"><bdi class="formula"(?:(?!<\/math>).)*<\/math><\/bdi>\.<\/span> بعد/u);
+    assert.ok(chapter.includes('<code dir="ltr">vllm --max-num-seqs 8</code></pre>')); // A block of code does not change.
+    assert.match(chapter, /<th scope="col" style="--column:6\.0">چی<\/th>\s*<th scope="col" style="--column:3\.9">کجا/u); // Both pairs count as one word.
+  }
 });
 
 test('single-file EPUB maps duplicate web names to the correct text and the contents', async (t) => {

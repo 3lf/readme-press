@@ -136,6 +136,29 @@ function divide(row, limits, width) {
 const element = (tagName, properties, children) => ({ type: 'element', tagName, properties, children });
 const between = (nodes, node) => nodes.flatMap((item, i) => (i ? [node, item] : [item]));
 
+const isBlank = (node) => /^[\s\u2063]*$/u.test(text(node));
+
+// TeX sets a thin space between a function name and the operands beside it, but not before a bracket.
+// MathML has no space there, so 2 ln n reads as 2lnn. KaTeX marks the end of a name with U+2061.
+function addThinSpaces(node) {
+  let added = (node.children ?? []).map(addThinSpaces).some(Boolean);
+  if (!/^m(?:row|style|td|sqrt)$/u.test(node.tagName)) return added;
+  const row = node.children;
+  node.children = row.flatMap((item, i) => {
+    if (!i || isBlank(row[i - 1]) || isBlank(item)) return [item];
+    const last = base(row[i - 1]), value = text(last);
+    let first = item;
+    while (/^m(?:row|style|sub|sup|under|over)/u.test(first.tagName) && first.children[0]?.type === 'element') [first] = first.children;
+    const name = /.\u2061$/u.test(text(base(item))) || (row[i + 1] && text(row[i + 1]) === '\u2061');
+    const thin = value.endsWith('\u2061') ? first.tagName !== 'mo'
+      : name && !BAR.test(value) && (last.tagName !== 'mo' || CLOSE.test(value));
+    if (!thin) return [item];
+    added = true;
+    return [element('mspace', { width: '0.17em' }, []), item];
+  });
+  return added;
+}
+
 /**
  * Readers do not wrap a line inside a MathML element, and in page mode they can hide a block
  * that scrolls sideways. Cut a wide formula into complete MathML elements, without a change to
@@ -143,6 +166,7 @@ const between = (nodes, node) => nodes.flatMap((item, i) => (i ? [node, item] : 
  */
 export function flowFormula(markup, display) {
   const [math] = xml.parse(markup).children;
+  if (addThinSpaces(math)) markup = xml.stringify(math);
   let row = math.children[0].children.slice(0, 1);
   // Open the group around a complete formula, also the one that \displaystyle adds.
   while (row.length === 1 && (row[0].tagName === 'mrow'

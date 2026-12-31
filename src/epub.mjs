@@ -152,11 +152,12 @@ function archive(config, result, context, edition, modified, map) {
     const cover = `<img src="${coverImage}" alt="${attr(m.title)}" />`;
     add('cover.xhtml', document(m, m.title, cover, 'cover'));
   }
+  const fa = /^fa\b/iu.test(m.language);
   const title = `<h1>${text(m.title)}</h1>${m.subtitle ? `<p>${text(m.subtitle)}</p>` : ''}
     <p class="byline">${text(m.author)}</p><p>${text(m.edition)}</p>
-    ${edition.releaseVersion ? `<p dir="ltr">${text(edition.releaseVersion)}</p>` : ''}
+    ${edition.releaseVersion ? `<p><bdi dir="ltr">${text(edition.releaseVersion)}</bdi></p>` : ''}
     ${m.license ? `<p>${text(m.license)}</p>` : ''}
-    ${context.fonts ? '<p lang="en" dir="ltr"><a href="fonts.xhtml">Font licenses</a></p>' : ''}
+    ${context.fonts ? `<p><a href="fonts.xhtml"${fa ? '>مجوز فونت‌ها' : ' lang="en">Font licenses'}</a></p>` : ''}
     <p><a dir="ltr" href="${attr(edition.repository)}">${text(config.repository.display)}</a></p>`;
   add('title.xhtml', document(m, m.title, `<div class="title">${title}</div>`, 'titlepage'));
   add('nav.xhtml', ''); // Reserve the spine position before the first chapter.
@@ -166,12 +167,13 @@ function archive(config, result, context, edition, modified, map) {
     if (!marker.href) edition.warnings.push(`No EPUB target for PDF page ${marker.page}.`);
     else pages.push(`<li><a href="${marker.href}">${text(marker.label)}</a></li>`);
   }
-  const caption = /^fa\b/iu.test(m.language) ? 'صفحه‌های نسخهٔ مرجع' : 'Reference pages';
+  const caption = fa ? 'صفحه‌های نسخهٔ مرجع' : 'Reference pages';
   const nav = `<nav epub:type="toc" id="toc" role="doc-toc"><h1>${text(labels.tocTitle)}</h1><ol>${contents}</ol></nav>`
     + (pages.length ? `<nav epub:type="page-list" role="doc-pagelist" hidden="hidden"><h2>${caption}</h2><ol>${pages.join('')}</ol></nav>` : '');
   add('nav.xhtml', document(m, labels.tocTitle, nav, 'frontmatter'), 'nav');
   const fonts = context.fonts ? includeFonts(files, config, add) : '';
-  add('style.css', stylesheet + fonts, '', 'text/css'); // The fonts win over the general names.
+  const numerals = m.numerals === 'persian' ? 'ol { list-style-type: persian; }\n' : '';
+  add('style.css', stylesheet + numerals + fonts, '', 'text/css'); // The fonts win over the general names.
   for (const [href, image] of assets) files.set(href, { ...image, properties: href === coverImage ? 'cover-image' : '' });
 
   const identifier = epubIdentifier(edition);

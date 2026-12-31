@@ -19,6 +19,14 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 - A note for a code line of an EPUB has a small number, and the same number marks the line in the code.
   Before, the note named a line number, but the code of an EPUB has no line numbers.
 - The link above a code block of an EPUB shows the file name without the name of the region.
+- A MathML formula in an EPUB has a thin space beside a function name. Before, `2 \ln n` looked like 2lnn.
+- The ordered lists of an EPUB use `metadata.numerals`.
+- An icon has one size in all tables and boxes of an EPUB. With `align="right"` or `align="left"`, the text starts beside it.
+- These pairs of an EPUB stay on one line: a formula and its full stop, an amount and its unit, an option and its hyphens, and « with the word after a space.
+- A no-break space in a table cell of an EPUB keeps its two words on one line.
+- The title page of an EPUB shows the version and the link to the font licenses at the same side as the other lines.
+- In Thorium and other apps with ReadiumCSS, the lists of an EPUB have no extra space at one side, and formulas have normal numbers.
+- The text below the QR code of a PDF wraps. A long text ran over the border of its box.
 
 ## [0.5.0] - 2026-12-31
 

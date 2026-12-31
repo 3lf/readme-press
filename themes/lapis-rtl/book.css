@@ -339,7 +339,6 @@ img.emoji {
   font-size: 6.4pt;
   font-weight: 700;
   line-height: 1.4;
-  white-space: nowrap;
 }
 .colophon-note { margin-top: 3.5mm; font-size: 8.2pt; color: var(--muted); line-height: 1.8; }
 
