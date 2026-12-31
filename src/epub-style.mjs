@@ -1,3 +1,8 @@
+// The room on the page in em, in steps of 4%. These steps follow the text size in every reader.
+// Apple Books applies its text size again to a font size in cqi or vw, so those units overflow.
+const rooms = Array.from({ length: 56 }, (_, i) => (48 * 0.96 ** i).toFixed(1));
+const steps = rooms.slice(1).map((em, i) => `@container (max-width: ${rooms[i]}em) { .equation > * { --room: ${em}; } }`).join('\n');
+
 export const stylesheet = `
 
 body { margin: 0 5%; line-height: 1.72; overflow-wrap: anywhere; }
@@ -18,8 +23,22 @@ pre code { white-space: inherit; }
 figure { margin: 1.2em 0; text-align: center; break-inside: avoid; }
 img { max-width: 100%; height: auto; vertical-align: middle; }
 figure img { max-height: 85vh; object-fit: contain; }
-.formula { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }
-.equation { display: block; margin: 1em 0; max-width: 100%; text-align: center; overflow-x: auto; }
+.formula { display: inline-block; max-width: 100%; vertical-align: middle; }
+.equation { display: block; margin: 1em 0; text-align: center; break-inside: avoid; container-type: inline-size; }
+td .equation, th .equation { container-type: normal; }
+/* Without this rule, Chromium makes a table column narrower than a formula in it. */
+math { overflow-wrap: normal; }
+/* The parts of a wide formula wrap like words. In a display formula, the next line is indented. */
+.parts bdi { display: inline-block; max-width: 100%; box-sizing: border-box; }
+.parts.equation { line-height: 1.2; }
+.parts.equation bdi { padding-inline-start: 1em; text-align: start; }
+.parts.equation bdi > :first-child { margin-inline-start: -1em; }
+.parts.equation math { margin-block: .2em; }
+/* Make a formula smaller if its widest part does not fit. --width is an estimate in em. */
+@supports (container-type: inline-size) {
+.equation > * { font-size: calc(1em * min(1, var(--room, 99) / var(--width, 1))); }
+${steps}
+}
 .formula img { background: white; padding: .12em; box-sizing: border-box; }
 .formula:not(.equation) img { max-height: 2.4em; }
 .table-wrap { max-width: 100%; overflow-x: auto; margin: 1em 0; }

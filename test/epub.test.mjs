@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { unzipSync } from 'fflate';
+import katex from 'katex';
 import { parseCliArgs, runCli } from '../src/cli.mjs';
+import { flowFormula } from '../src/epub-math.mjs';
 import { runEpub } from '../src/epub.mjs';
 
 function book(t, markdown, options = {}) {
@@ -107,6 +109,38 @@ test('EPUB CLI exports local MathML and reports errors before publication', asyn
   assert.match(xml('chapter-1.xhtml'), /<mfrac>/u);
   assert.match(xml('chapter-1.xhtml'), /<msub><mi>p<\/mi><mrow>/u);
   assert.doesNotMatch(xml('chapter-1.xhtml'), /<script|<style/iu);
+});
+
+test('a wide formula becomes complete MathML parts with the same elements in the same order', () => {
+  const render = (tex, displayMode) => katex.renderToString(tex, { displayMode, output: 'mathml' })
+    .replace(/^<span class="katex">|<\/span>$/gu, '');
+  const elements = (markup) => markup.replaceAll('&#x3C;', '&lt;').replaceAll('&gt;', '>')
+    .replace(/<\/?(?:math|semantics|mrow)\b[^>]*>|<annotation.*?<\/annotation>| form="infix"/gsu, '');
+  const parts = (tex, display) => flowFormula(render(tex, display), display).markup.match(/<math.*?<\/math>/gsu);
+  // Each ¦ is a cut. The fragments between the cuts are the expected parts.
+  for (const [display, source] of [
+    [true, String.raw`L(N, D) = E + \frac{A}{N^\alpha} + \frac{B}{D^\beta}`],
+    [true, String.raw`\text{score} = |q|\,|k|\,\cos\big((\alpha + m) - (\beta + n)\big) ¦= |q|\,|k|\,\cos(\alpha - \beta)`],
+    [true, String.raw`x = (-1)^s ¦\times 2^{e - 127} ¦\times \left(1 + \frac{f}{128}\right)`],
+    [true, String.raw`-\text{the first part} ¦+ 2 \times 3 ¦+ \text{second} ¦= -\text{long result}`],
+    [true, String.raw`w = \left(\text{one long part} + \text{another long part} + \text{the third part}\right)`],
+    [true, String.raw`\text{some set} ¦\stackrel{\text{def}}{=} 1000! ¦+ \text{a long part} ¦+ \text{other}`],
+    [false, String.raw`512 + 3 \times 1000 ¦= 3512`],
+    [false, String.raw`[0.348, 0.246, ¦0.191, 0.130, ¦0.085]`],
+  ]) {
+    const found = parts(source.replaceAll('¦', ''), display);
+    assert.deepEqual(found.map(elements), source.split('¦').map((tex) => elements(render(tex, display))), source);
+    if (found.length === 1) assert.match(found[0], /<annotation encoding="application\/x-tex">/u);
+  }
+  // A sign keeps its space at the start of a part. The first sign of a formula has none.
+  const signs = (tex, display) => parts(tex, display).join('').match(/<mo[^>]*>[−+=](?=<\/mo>)/gu);
+  assert.deepEqual(signs(String.raw`-\text{the first part} + \text{second long part} = -\text{result}`, true),
+    ['<mo>−', '<mo form="infix">+', '<mo form="infix">=', '<mo>−']);
+  assert.deepEqual(signs('[-0.3333, +0.6667, -0.3333]', false), ['<mo>−', '<mo form="infix">+', '<mo form="infix">−']);
+  // Two formulas in one block have a space that disappears at the end of a line.
+  const { markup, style } = flowFormula(render(String.raw`\text{first} = 12.5 \qquad\Rightarrow\qquad \text{second} = 0.25`, true), true);
+  assert.match(markup, /<\/math><\/bdi> <bdi dir="ltr"><math[^>]*><mo>⇒/u);
+  assert.match(style, /^--width:[\d.]+;word-spacing:1.75em$/u);
 });
 
 test('EPUB keeps relative links for a single source on the requested revision', async (t) => {

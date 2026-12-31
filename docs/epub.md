@@ -44,6 +44,13 @@ Each picture has its source expression as alternative text.
 Add an explanation in the text for readers who cannot interpret the notation.
 Mermaid diagrams also require Chromium. The EPUB does not run scripts.
 
+With MathML, a wide formula wraps on a narrow page.
+The exporter cuts it between two formulas, or before a relation, a sum or a product.
+Each part is a complete MathML element, and the parts keep their order.
+Fractions, roots and brackets with a flexible height stay whole.
+If a part is still too wide, a reader with CSS container queries makes the formula smaller.
+A formula never needs a sideways scroll. Some readers hide a block that scrolls in page mode.
+
 ## Link to the pages of a PDF edition
 
 Enable `sourceMap` in the config. Use the same source revision, metadata and release version for both commands.
