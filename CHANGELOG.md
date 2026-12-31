@@ -37,6 +37,7 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 - Keep each line of a paragraph at an EPUB page break. In WebKit page mode, some lines were lost.
 - Show all rows of a table in EPUB page mode. Readers with Chromium lost the rows after the first page. WebKit did not draw a table that was wider than the page.
 - Keep words and numbers whole in the narrow columns of an EPUB table. A wide table gets a smaller font.
+- Keep the columns of a text table, for example of program output, on a phone. Its font gets smaller if all rows then fit.
 
 ## [0.4.0] - 2026-10-01
 

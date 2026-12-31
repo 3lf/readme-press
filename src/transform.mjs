@@ -552,6 +552,14 @@ function renderImages(root, ctx) {
   });
 }
 
+// Three or more rows with a wide space between two words are a table in plain text.
+// Persian letters have different widths, so they cannot form columns.
+function columnCount(text) {
+  const rows = text.split('\n').filter((line) => /\S {2,}\S/u.test(line));
+  if (rows.length < 3 || /\p{Script=Arabic}/u.test(text)) return 0;
+  return Math.max(...rows.map((line) => [...line.trimEnd()].length));
+}
+
 async function renderCodeBlocks(root, ctx) {
   const jobs = [];
   visit(root, 'code', (node, index, parent) => {
@@ -573,9 +581,10 @@ async function renderCodeBlocks(root, ctx) {
       const dir = prose ? analyzeBidiText(node.value, {
         context: 'text-fence', documentDirection: ctx.documentDirection,
       }).direction : 'ltr';
+      const columns = prose ? columnCount(node.value) : 0;
       parent.children[index] = {
         type: 'html',
-        value: `<pre dir="${dir}"><code dir="${dir}">${escapeHtmlText(node.value)}</code></pre>`,
+        value: `<pre dir="${dir}"${columns ? ` data-rp-columns="${columns}"` : ''}><code dir="${dir}">${escapeHtmlText(node.value)}</code></pre>`,
       };
     } else if (['python', 'bash', 'powershell', 'json', 'js', 'javascript', 'yaml'].includes(lang)) {
       const html = await highlight(node.value, lang);
