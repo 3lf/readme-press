@@ -339,7 +339,7 @@ test('an EPUB uses the numerals of the book in lists, and short pairs stay on on
   const fence = '```sh\nvllm --max-num-seqs 8\n```';
   const text = 'یعنی $`x = 2`$. بعد « توکن» و « the» با `vllm --max-num-seqs 8` و ۲۴ GiB و ۳ GPU.\n\n| چی | کجا |\n|---|---|\n| ۱۴٫۹۶ GiB | فصل\u00a0۱ |';
   for (const language of ['fa', 'en']) {
-    const o = book(t, { 'a.md': `# A\n\n1. One\n\n${text}\n\n${fence}` }, { math: true, metadata: { title: 'A', author: 'Lee', edition: '1', language } });
+    const o = book(t, { 'a.md': `# با ۲۴ GiB\n\n1. One\n\n${text}\n\n${fence}` }, { math: true, metadata: { title: 'A', author: 'Lee', edition: '1', language } });
     await runEpub({ ...o, fonts: true, releaseVersion: 'v1.0.0' });
     const { xml } = open(o.out), persian = language === 'fa';
     assert.equal(/^ol \{ list-style-type: persian; \}$/mu.test(xml('style.css')), persian);
@@ -347,8 +347,9 @@ test('an EPUB uses the numerals of the book in lists, and short pairs stay on on
     assert.ok(xml('title.xhtml').includes('<p><bdi dir="ltr">v1.0.0</bdi></p>')); // The version starts at the side of the other lines.
     const chapter = xml('chapter-1.xhtml');
     const space = '<span class="keep"> </span>';
+    assert.doesNotMatch(xml('nav.xhtml'), /class="keep"/u); // An empty span is not valid there.
     for (const part of [`بعد «${space}توکن» و «${space}<bdi`, '<code dir="ltr">vllm <span class="keep">--m</span>ax-num-seqs 8</code> و']) assert.ok(chapter.includes(part), part);
-    assert.equal(chapter.match(new RegExp(`[۴۶]</bdi>${space}<bdi [^>]*>GiB</bdi>`, 'gu')).length, 2);
+    assert.equal(chapter.match(new RegExp(`[۴۶]</bdi>${space}<bdi [^>]*>GiB</bdi>`, 'gu')).length, 3);
     assert.match(chapter, /<bdi [^>]*>۳<\/bdi> <bdi [^>]*>GPU<\/bdi>/u); // This is not a unit.
     assert.match(chapter, /<span class="stop"><bdi class="formula"(?:(?!<\/math>).)*<\/math><\/bdi>\.<\/span> بعد/u);
     assert.ok(chapter.includes('<code dir="ltr">vllm --max-num-seqs 8</code></pre>')); // A block of code does not change.

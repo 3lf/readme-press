@@ -85,6 +85,9 @@ img.small.right { float: right; margin: 0 0 0 .5em; }
 img.small.left { float: left; margin: 0 .5em 0 0; }
 .box > p:first-of-type { margin-block-start: 0; }
 .box > p:last-child { margin-block-end: 0; }
+/* The bar of a chart is a stretched picture. Apple Books and ReadiumCSS set contain for each picture, and then each bar
+   is a thin line. */
+img[style*="height:"] { object-fit: fill; }
 /* The limit of 5% keeps room for formulas and long words if the text is large. */
 blockquote,.callout,.answer-details { margin: 1em 0; border-inline-start: .2em solid #db9043;
   padding: .3em 1em; padding-inline: min(1em, 5%); background: rgba(219,144,67,.08); }

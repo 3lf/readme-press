@@ -238,9 +238,11 @@ const KEEP = '<span class="keep">$&</span>';
 
 export function document(metadata, title, body, type = 'chapter') {
   const language = attr(metadata.language);
-  body = body.replace(BRACKETS_RE, '($1$2</bdi>)').replace(SPACE_RE, KEEP)
-    .replace(CODE_RE, (code, block) => (block ? code : code.replace(/(?<=[>\s])-{1,2}\w/gu, KEEP)));
-  if (type === 'chapter') body = `<section epub:type="chapter" role="doc-chapter">${body}</section>`;
+  body = body.replace(BRACKETS_RE, '($1$2</bdi>)');
+  if (type === 'chapter') { // The navigation document permits no span without a word.
+    body = body.replace(SPACE_RE, KEEP).replace(CODE_RE, (code, block) => (block ? code : code.replace(/(?<=[>\s])-{1,2}\w/gu, KEEP)));
+    body = `<section epub:type="chapter" role="doc-chapter">${body}</section>`;
+  }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${language}" xml:lang="${language}" dir="${metadata.direction}">
 <head><title>${text(title)}</title><link rel="stylesheet" href="style.css" type="text/css" /></head>
