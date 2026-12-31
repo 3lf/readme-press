@@ -94,9 +94,9 @@ QA ساختار PDF، فونت‌ها، لینک‌ها، مقصدها، ابع�
 
 `README.md` و `readme-press.config.mjs` رو در مخزن خودت commit کن و [فایل workflow نمونه](./examples/starter/book.yml) رو به‌نام `.github/workflows/book.yml` اضافه کن. اگر از دستورهای نمونه بالا استفاده کردی، `package.json` و `package-lock.json` رو هم commit کن یا آگاهانه در `.gitignore` بذار. آماده‌سازی انتشار فایل‌های ثبت‌نشده رو بررسی می‌کنه؛ `node_modules/` و `dist/` می‌تونن بدون commit بمونن. این workflow از مسیر `readme-press.config.mjs` استفاده می‌کنه، `pipeline` رو اجرا می‌کنه و با `actions/upload-artifact` سه PDF، manifest، هش‌ها و یادداشت‌های نامزد انتشار رو نگه می‌داره.
 
-این فایل از [اکشن منتشرشدهٔ نسخهٔ `v0.5.0`](https://github.com/3lf/readme-press/releases/tag/v0.5.0) استفاده می‌کنه. هر وقت خواستی ابزار رو ارتقا بدی، تگ نسخه رو هم عوض کن.
+این فایل از [اکشن منتشرشدهٔ نسخهٔ `v0.5.1`](https://github.com/3lf/readme-press/releases/tag/v0.5.1) استفاده می‌کنه. هر وقت خواستی ابزار رو ارتقا بدی، تگ نسخه رو هم عوض کن.
 
-در مخزنت به **Actions > Build book > Run workflow** برو. بعد از پایان اجرا، صفحه همون run رو باز کن و **starter-book-pdfs** رو از بخش **Artifacts** دانلود کن. ZIP شامل فایل‌های PDF است. نسخه Action در workflow روی `v0.5.0` pin شده.
+در مخزنت به **Actions > Build book > Run workflow** برو. بعد از پایان اجرا، صفحه همون run رو باز کن و **starter-book-pdfs** رو از بخش **Artifacts** دانلود کن. ZIP شامل فایل‌های PDF است. نسخه Action در workflow روی `v0.5.1` pin شده.
 
 `build` فقط PDF می‌سازه. `qa` خروجی موجود رو بررسی می‌کنه. `pipeline` همه نسخه‌های تنظیم‌شده رو می‌سازه، QA رو اجرا می‌کنه و هش و یادداشت محلی برای نامزد انتشار آماده می‌کنه. نسخه `v0.0.0-preview.1` در نمونه فقط یک برچسب نامزد است. آپلود artifact امکان دانلود فایل از run رو می‌ده؛ README Press و این workflow هیچ انتشار GitHub یا npm برای پروژه تو انجام نمی‌دن.
 
