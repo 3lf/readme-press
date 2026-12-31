@@ -140,7 +140,20 @@ async function openChapter(t, markdown) {
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.goto(pathToFileURL(join(dir, 'EPUB/chapter-1.xhtml')).href);
+  // Use one font, so that the widths are the same on each computer.
+  await page.evaluate(async (data) => {
+    document.fonts.add(await new FontFace('Test', `url(data:font/woff2;base64,${data})`).load());
+    document.head.insertAdjacentHTML('beforeend', '<style id="page"></style>');
+  }, readFileSync(mathAssets().get('fonts/KaTeX_Main-Regular.woff2')).toString('base64'));
   return page;
+}
+
+// Set the page width and the text size as a reader does. Use CSS columns as pages.
+async function setPage(page, width, size, columns) {
+  await page.setViewport({ width, height: 600 });
+  await page.evaluate((css) => { document.getElementById('page').textContent = css; },
+    `math, table { font-family: Test; } html { font-size: ${size}%; } body { margin: 0; }`
+      + (columns ? `body { height: 600px; columns: ${width}px; column-gap: 0; column-fill: auto; }` : ''));
 }
 
 test('EPUB formulas fit a narrow page at each text size without a sideways scroll', async (t) => {
@@ -155,15 +168,8 @@ test('EPUB formulas fit a narrow page at each text size without a sideways scrol
     '> The ratio $`(10.2 - 1) / (32 - 1) \\approx 0.3`$ is in a box.',
     '| A long column title | Result | A second long title |\n|---|---|---|\n| Some words in a cell | $`1024 \\times 768`$ | More words in a cell |',
   ].join('\n\n'));
-  // Use one font, so that the widths are the same on each computer.
-  await page.evaluate(async (data) => {
-    document.fonts.add(await new FontFace('Test', `url(data:font/woff2;base64,${data})`).load());
-    document.head.append(document.createElement('style'));
-  }, readFileSync(mathAssets().get('fonts/KaTeX_Main-Regular.woff2')).toString('base64'));
   // Return the formulas with content outside their block, and the lines of the first formula.
-  const layout = (width, size, columns) => page.evaluate((width, size, columns) => {
-    document.querySelector('style').textContent = `math { font-family: Test; } html { font-size: ${size}%; } body { margin: 0; }`
-      + (columns ? `body { height: 600px; columns: ${width}px; column-gap: 0; column-fill: auto; }` : '');
+  const layout = () => page.evaluate(() => {
     const outside = [...document.querySelectorAll('.formula')].filter((formula) => {
       const pages = [...formula.closest('.equation, p, td').getClientRects()];
       return [...formula.querySelectorAll('mn, mo, mtext, mfrac')].some((node) => {
@@ -173,15 +179,52 @@ test('EPUB formulas fit a narrow page at each text size without a sideways scrol
     });
     const signs = [...document.querySelector('.equation').querySelectorAll('mo')].filter((node) => node.textContent === '=');
     return { outside: outside.map((formula) => formula.textContent), lines: new Set(signs.map((node) => node.getBoundingClientRect().top)).size };
-  }, width, size, columns);
+  });
   for (const columns of [false, true]) {
     for (const size of [100, 150, 200]) {
       for (const width of [306, 390, 744]) {
-        await page.setViewport({ width, height: 600 });
-        const { outside, lines } = await layout(width, size, columns);
+        await setPage(page, width, size, columns);
+        const { outside, lines } = await layout();
         assert.deepEqual(outside, [], `${width}px at ${size}%, ${columns ? 'pages' : 'scroll'}`);
         if (width === 306) assert.ok(lines > 1);
         if (width === 744 && size === 100) assert.equal(lines, 1);
+      }
+    }
+  }
+});
+
+test('EPUB tables continue on the next page, and a narrow page keeps their words and numbers whole', async (t) => {
+  const row = '| SimPO | 1,048,576 | Compress each value of the cache | [long_context_benchmark.py](https://example.com) | 163,840 |\n';
+  const page = await openChapter(t, '| Method | Context | What changes | Script | Limit |\n|---|---|---|---|---|\n' + row.repeat(16));
+  // Some readers use this rule. Then a browser does not make a column narrower than a long link.
+  await page.evaluate(() => document.head.insertAdjacentHTML('afterbegin', '<style>a { overflow-wrap: break-word; }</style>'));
+  for (const columns of [false, true]) {
+    for (const size of [100, 150, 200]) {
+      for (const width of [306, 390, 744]) {
+        await setPage(page, width, size, columns);
+        const { words, outside, broken } = await page.evaluate((width, columns) => {
+          const range = document.createRange(), outside = new Set(), broken = new Set();
+          const cells = document.createTreeWalker(document.querySelector('table'), NodeFilter.SHOW_TEXT);
+          let words = 0;
+          while (cells.nextNode()) {
+            for (const { index, 0: word } of cells.currentNode.data.matchAll(/\S+/gu)) {
+              range.setStart(cells.currentNode, index);
+              range.setEnd(cells.currentNode, index + word.length);
+              const boxes = [...range.getClientRects()];
+              words += 1;
+              if (new Set(boxes.map(({ top }) => top)).size > 1) broken.add(word);
+              if (boxes.some(({ left, right, top, bottom }) => {
+                const start = columns ? Math.floor((left + right) / 2 / width) * width : 0;
+                return left < start - 1 || right > start + width + 1 || (columns && (top < 0 || bottom > 600));
+              })) outside.add(word);
+            }
+          }
+          return { words, outside: [...outside], broken: [...broken] };
+        }, width, columns);
+        assert.equal(words, 6 + 16 * 10);
+        const label = `${width}px at ${size}%, ${columns ? 'pages' : 'scroll'}`;
+        assert.deepEqual(outside, [], label);
+        if (size === 100) assert.deepEqual(broken.filter((word) => !word.includes('_')), [], label);
       }
     }
   }

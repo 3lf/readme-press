@@ -1,6 +1,7 @@
-import { visit } from 'unist-util-visit';
+import { SKIP, visit } from 'unist-util-visit';
 import { escapeHtmlAttribute as attr, escapeHtmlText as text } from './html.mjs';
 import { hash } from './epub-assets.mjs';
+import { textWidth } from './epub-math.mjs';
 import { wrapLatinHtml } from './transform.mjs';
 
 // Rebuild just the reader-safe subset of the prepared tree. Do not transfer
@@ -54,8 +55,47 @@ function assignTargets(chapters) {
   return index;
 }
 
+// Estimate the longest word of a table cell in em. The font of the reader is unknown and a header is
+// bold, so add 10%. In code, each letter needs 0.55em. A word of more than 8em can break, for example
+// a file name. A formula cannot break.
+function longestWord(cell, equations) {
+  let line = '', width = 0;
+  visit(cell, (node) => {
+    const formula = node.properties?.dataRpFormula;
+    if (node.type === 'text') line += node.value;
+    else if (formula != null || node.tagName === 'br') line += ' ';
+    if (formula == null) return undefined;
+    width = Math.max(width, equations[formula].width);
+    return SKIP;
+  });
+  const words = line.match(/[^\s\-\u2013\u2014]+[\-\u2013\u2014]*/gu) ?? []; // A line can break after a dash.
+  return Math.max(width, ...words.map((word) => Math.min(8, Math.max(1.1 * textWidth(word), 0.55 * word.length))));
+}
+
+// A browser does not keep the words and numbers of a narrow column whole. Record the necessary
+// width of each column in the first row, and the width of the table. Both are in em. A cell has
+// 0.8em of padding, and the font size of a table is 0.94em.
+function measureTable(table, equations, styles) {
+  const rows = [], columns = [];
+  visit(table, 'element', (node) => {
+    if (node.tagName !== 'tr') return undefined;
+    rows.push(node.children.filter(({ tagName }) => tagName === 'td' || tagName === 'th'));
+    return SKIP; // Ignore the rows of a table inside a cell.
+  });
+  if (rows.flat().some(({ properties: p }) => p.rowSpan > 1)) return;
+  // A title above several columns has no effect on one column.
+  const plain = rows.filter((row) => !row.some(({ properties: p }) => p.colSpan > 1));
+  for (const row of plain) {
+    row.forEach((cell, i) => { columns[i] = Math.max(columns[i] ?? 0, longestWord(cell, equations) + 0.8); });
+  }
+  if (!plain.length) return;
+  plain[0].forEach((cell, i) => styles.set(cell, `--column:${columns[i].toFixed(1)}`));
+  styles.set(table, `--width:${(0.94 * columns.reduce((sum, em) => sum + em, 0)).toFixed(1)}`);
+}
+
 function chapterContent(chapter, index, { images, epub, pageStarts }) {
   let hasMath = false, hasVisual = false, links = 0;
+  const styles = new Map();
   function render(node) {
     if (node.type === 'text') return text(node.value);
     if (node.type !== 'element') return '';
@@ -121,7 +161,9 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
       if (p.colSpan > 1) add('colspan', p.colSpan);
       if (p.rowSpan > 1) add('rowspan', p.rowSpan);
     }
-    if (classes.has('table-wrap')) add('tabindex', '0');
+    const table = classes.has('table-wrap') && node.children.find(({ tagName }) => tagName === 'table');
+    if (table) measureTable(table, epub.equations, styles);
+    if (styles.has(node)) add('style', styles.get(node));
     if (classes.size) add('class', [...classes].join(' '));
     const start = `<${tag}${attrs.join('')}`;
     const markerHtml = marker?.markup ?? '';

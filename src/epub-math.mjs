@@ -37,19 +37,21 @@ function space(node) {
 }
 
 function glyph(char) {
-  if (/[\u2061-\u2064]/u.test(char)) return 0;
+  if (/[\u200B-\u200F\u2061-\u2064]/u.test(char)) return 0;
   if (/[\u2009\u200A]/u.test(char)) return 0.17;
-  if (/[\s.,:;!'′∣|⋅]/u.test(char)) return 0.3;
+  if (/[\s.,:;!'′∣|⋅،؛٫٬]/u.test(char)) return 0.3;
   if (/[fijlrtI()[\]{}⟨⟩]/u.test(char)) return 0.38;
   if (/[∑∏]/u.test(char)) return 1.4;
-  if (/[mw]/u.test(char)) return 0.86;
+  if (/[mwسشصض]/u.test(char)) return 0.86;
   if (/[MW←→⇒⇔∞…⋯]/u.test(char)) return 1;
   return /[\p{Lu}\p{Sm}]/u.test(char) ? 0.76 : 0.55;
 }
 
+export const textWidth = (value) => total([...value], glyph);
+
 // Estimate the width in em. The math font of the reader is unknown, so round up.
 function measure(node, display) {
-  if (node.type === 'text') return total([...node.value], glyph);
+  if (node.type === 'text') return textWidth(node.value);
   const { tagName: tag, properties: p, children } = node;
   const size = (child) => measure(child, display), small = (child) => measure(child, false);
   if (tag === 'mspace') return parseFloat(p.width) || 0;
@@ -146,12 +148,13 @@ export function flowFormula(markup, display) {
   while (row.length === 1 && (row[0].tagName === 'mrow'
     || (display && row[0].tagName === 'mstyle' && row[0].properties.displaystyle === 'true'))) row = row[0].children;
   const width = (nodes) => total(nodes, (node) => measure(node, display));
-  const whole = { markup, style: display ? `--width:${width(row).toFixed(1)}` : '' };
+  const whole = { markup, width: width(row), style: display ? `--width:${width(row).toFixed(1)}` : '' };
   const limits = display ? { whole: 12, part: 12, last: 18 } : { whole: 8, part: 6, last: 10 };
   if (width(row) <= limits.whole) return whole;
   const { formulas, gap } = divide(row, limits, width);
   if (formulas.length === 1 && formulas[0].length === 1) return whole;
 
+  const widest = (part) => (part.nodes ? Math.max(...part.nodes.map(widest)) : width(part));
   // Each group has a hanging indent of 1em.
   const extent = (part, indent) => (part.nodes
     ? Math.max(...part.nodes.map((node, i) => extent(node, indent + (i ? 1 : 0)))) : width(part) + indent);
@@ -163,5 +166,5 @@ export function flowFormula(markup, display) {
   }
   const children = between(formulas.map((nodes) => flow({ nodes })), { type: 'text', value: ' ' });
   const parts = xml.stringify({ type: 'root', children }).replaceAll('<wbr>', '<wbr />');
-  return { markup: parts, style: styles.filter(Boolean).join(';'), parts: true };
+  return { markup: parts, width: widest({ nodes: formulas.flat() }), style: styles.filter(Boolean).join(';'), parts: true };
 }

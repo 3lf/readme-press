@@ -143,6 +143,25 @@ test('a wide formula becomes complete MathML parts with the same elements in the
   assert.match(style, /^--width:[\d.]+;word-spacing:1.75em$/u);
 });
 
+test('EPUB records the longest word of each table column, also below a title above all columns', async (t) => {
+  const o = book(t, { 'a.md': ['# Tables',
+    '| Model | Size |\n|---|---|\n| gpt-oss-20b | 131,072 |\n| `a_long_file_name.py` | $`1024 \\times 768`$ |',
+    '<table><tr><td colspan="2">A long title</td></tr><tr><td>One</td><td>131,072 GiB</td></tr></table>',
+    '<table><tr><td rowspan="2">Two rows</td><td>One</td></tr><tr><td>Two</td></tr></table>',
+    '<table><tr><td>One <table><tr><td>inside</td></tr></table></td></tr></table>',
+  ].join('\n\n') }, { math: true });
+  await runEpub(o);
+  const doc = open(o.out).xml('chapter-1.xhtml');
+  const cells = [...doc.matchAll(/<(table|t[dh])\b(?:[^>]* style="([^"]*)")?/gu)];
+  assert.deepEqual(cells.map(([, tag, style = '']) => `${tag} ${style}`.trim()), [
+    'table --width:13.8', 'th --column:8.8', 'th --column:5.9', 'td', 'td', 'td', 'td', // The file name counts as 8em.
+    'table --width:7.1', 'td', 'td --column:2.8', 'td --column:4.8',
+    'table', 'td', 'td', 'td',
+    'table --width:3.9', 'td --column:4.1', 'table', 'td',
+  ]);
+  assert.doesNotMatch(doc, /tabindex/u);
+});
+
 test('EPUB keeps relative links for a single source on the requested revision', async (t) => {
   const o = book(t, {
     'guide.md': '# Intro\n\n# Contents\n\n# Start\n\n[Data](values.txt)',

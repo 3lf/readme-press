@@ -1,7 +1,8 @@
 // The room on the page in em, in steps of 4%. These steps follow the text size in every reader.
 // Apple Books applies its text size again to a font size in cqi or vw, so those units overflow.
 const rooms = Array.from({ length: 56 }, (_, i) => (48 * 0.96 ** i).toFixed(1));
-const steps = rooms.slice(1).map((em, i) => `@container (max-width: ${rooms[i]}em) { .equation > * { --room: ${em}; } }`).join('\n');
+const steps = rooms.slice(1).map((em, i) => (
+  `@container (max-width: ${rooms[i]}em) { .equation > *, .table-wrap > table { --room: ${em}; } }`)).join('\n');
 
 export const stylesheet = `
 
@@ -15,7 +16,8 @@ h3 { font-size: 1.12em; }
 /* Do not leave out widows: Apple Books then uses 2, and its WebKit loses a line at some page breaks. */
 p { margin: .85em 0; orphans: 2; widows: 1; }
 ol,ul { padding-inline-start: 1.5em; }
-a { color: #005966; text-decoration: underline; text-underline-offset: .2em; }
+/* Some readers set break-word for links. Then a long link makes a table column too wide. */
+a { color: #005966; text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere; }
 code { font-family: monospace; font-size: .89em; }
 pre { margin: 1.3em 0; border-inline-start: .2em solid #279c8b; background: rgba(113,143,172,.11);
   padding: .8em; text-align: start; line-height: 1.5; white-space: pre-wrap;
@@ -25,7 +27,8 @@ figure { margin: 1.2em 0; text-align: center; break-inside: avoid; }
 img { max-width: 100%; height: auto; vertical-align: middle; }
 figure img { max-height: 85vh; object-fit: contain; }
 .formula { display: inline-block; max-width: 100%; vertical-align: middle; }
-.equation { display: block; margin: 1em 0; text-align: center; break-inside: avoid; container-type: inline-size; }
+.equation { display: block; margin: 1em 0; text-align: center; break-inside: avoid; }
+.equation, .table-wrap { container-type: inline-size; }
 td .equation, th .equation { container-type: normal; }
 /* Without this rule, Chromium makes a table column narrower than a formula in it. */
 math { overflow-wrap: normal; }
@@ -35,16 +38,21 @@ math { overflow-wrap: normal; }
 .parts.equation bdi { padding-inline-start: 1em; text-align: start; }
 .parts.equation bdi > :first-child { margin-inline-start: -1em; }
 .parts.equation math { margin-block: .2em; }
-/* Make a formula smaller if its widest part does not fit. --width is an estimate in em. */
+/* Make a formula or a table smaller if it does not fit. --width is an estimate in em. */
 @supports (container-type: inline-size) {
 .equation > * { font-size: calc(1em * min(1, var(--room, 99) / var(--width, 1))); }
+/* Each column is as wide as its longest word. Below 60% of the font size, words can break. */
+.table-wrap > table { font-size: calc(.94em * clamp(.6, var(--room, 99) / var(--width, 1), 1)); }
+.table-wrap th, .table-wrap td { --column: 0; min-width: calc(1em * var(--column) * min(1, var(--room, 99) / var(--width, 1) / .6)); }
 ${steps}
 }
 .formula img { background: white; padding: .12em; box-sizing: border-box; }
 .formula:not(.equation) img { max-height: 2.4em; }
-.table-wrap { max-width: 100%; overflow-x: auto; margin: 1em 0; }
+/* Do not use a scroll box for a table. Chromium does not split it between two pages, and the
+   page mode of WebKit does not draw it if the table is too wide. */
+.table-wrap { margin: 1em 0; }
 table { border-collapse: collapse; font-size: .94em; min-width: 100%; }
-th,td { text-align: start; vertical-align: top; padding: .4em; border-bottom: 1px solid rgba(128,128,128,.4); }
+th,td { box-sizing: border-box; text-align: start; vertical-align: top; padding: .4em; border-bottom: 1px solid rgba(128,128,128,.4); }
 th,tr:nth-child(even) { background: rgba(113,143,172,.11); }
 td img.small { width: 1.8em; margin-inline-end: .5em; }
 /* The limit of 5% keeps room for formulas and long words if the text is large. */
