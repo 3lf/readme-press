@@ -7,6 +7,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { unzipSync } from 'fflate';
 import puppeteer from 'puppeteer';
+import sharp from 'sharp';
 import { stylesheet } from '../src/epub-style.mjs';
 import { runBuild } from '../src/build.mjs';
 import { runEpub } from '../src/epub.mjs';
@@ -333,6 +334,20 @@ test('EPUB code uses the bundled fonts, and code in a sentence has almost the si
     assert.deepEqual(families, [fonts ? 'JetBrainsMono, Vazirmatn, monospace' : 'monospace, monospace']);
     if (fonts) assert.ok(loaded.includes('JetBrainsMono') && loaded.includes('Vazirmatn'), loaded.join());
   }
+});
+
+test('a bar in an EPUB table fills its width, also in a reader that keeps the proportions of pictures', async (t) => {
+  const page = await openChapter(t, '| Name | Speed |\n|---|---|\n| One | <img src="bar.svg" width="80" height="8" alt=""> |', { files: {
+    'bar.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="8" viewBox="0 0 8 8" preserveAspectRatio="none"><rect width="8" height="8" fill="#f00"/></svg>',
+  } });
+  // Apple Books has this rule before the style sheet of a book.
+  await page.evaluate(() => document.head.insertAdjacentHTML('afterbegin', '<style>img { object-fit: contain; }</style>'));
+  await setPage(page, 390, 100, false);
+  const bar = await page.$('td img');
+  const { data, info } = await sharp(await bar.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const row = data.subarray(4 * info.width * 3, 5 * info.width * 3);
+  const red = Array.from({ length: info.width }, (_, x) => row[3 * x] > 200 && row[3 * x + 1] < 60).filter(Boolean).length;
+  assert.ok(red >= 74, `The bar shows ${red} of 80 pixels.`);
 });
 
 test('the number of an EPUB note does not touch the code or the edge, and a copy of the code does not contain it', async (t) => {
