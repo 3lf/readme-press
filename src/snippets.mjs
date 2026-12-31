@@ -102,7 +102,8 @@ function sourceCaption(marker, node, config, ctx, line) {
     ? { excerpt: 'گزیده', educational: 'مثال آموزشی' }
     : { excerpt: 'Excerpt', educational: 'Teaching example' };
   const label = mode === 'exact' ? '' : ` <bdi>${labels[mode]}</bdi>`;
-  const title = escapeHtmlText(reference + (name ? `#${name}` : ''));
+  // The name of a region has no meaning for the reader of an EPUB.
+  const title = escapeHtmlText(reference + (name && !ctx.epub ? `#${name}` : ''));
   addNotes(reference + (name ? `#${name}` : ''), node, region.text, config, ctx);
   ctx.snippetFiles.add(path);
   return `<div class="rp-example" dir="ltr"><a data-rp-line="${line}" href="${escapeHtmlAttribute(href)}">${title}</a>${label}</div>`;

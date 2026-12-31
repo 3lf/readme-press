@@ -297,6 +297,25 @@ test('an English line, a Latin term or a phrase with an apostrophe is one run in
   assert.ok(marked(xml('nav.xhtml')).includes("متن ⟨Let's build GPT⟩</a>"));
 });
 
+test('an EPUB gives a code line and its note the same number, and the link shows only the file name', async (t) => {
+  const code = ['def area(w, h):', '    return w * h', '', 'print("سطح", area(2, 3))'].join('\n');
+  const ref = 'a'.repeat(40);
+  const notes = { 'area.py#sample': [['print("سطح", area(2, 3))', 'خروجی', 'عدد ۶.'], ['return w * h', 'ضرب', 'دو ضلع.']] };
+  const o = book(t, { 'a.md': `# A\n\n<!-- src: area.py#sample -->\n\`\`\`python\n${code}\n\`\`\`` }, { examples: { root: '.', ref, notes } });
+  writeFileSync(join(o.dir, 'area.py'), `# region sample\n${code}\n# endregion sample\n`);
+  await runEpub(o);
+  const chapter = open(o.out).xml('chapter-1.xhtml');
+  assert.ok(chapter.includes(`href="https://example.org/book/blob/${ref}/area.py#L2-L5">area.py</a>`));
+  const [fence] = chapter.match(/<pre [^]*?<\/pre>/u);
+  assert.equal(fence.replace(/<[^>]*>/gu, ''), code); // The numbers come from the style sheet.
+  const marks = fence.split('\n').map((line) => line.match(/<span data-note="([^"]+)"><\/span>(?:<\/code><\/pre>)?$/u)?.[1]);
+  assert.deepEqual(marks, [undefined, '۱', undefined, '۲']);
+  const text = [...chapter.matchAll(/<p data-note="([^"]+)">(.*?)<\/p>/gu)].map(([, number, note]) => [number, note.replace(/<(?!\/?span)[^>]*>/gu, '')]);
+  assert.deepEqual(text, [ // A reader without the style sheet still sees the line number.
+    ['۱', '<span class="rp-line">خط ۲ · </span>ضرب دو ضلع.'], ['۲', '<span class="rp-line">خط ۴ · </span>خروجی عدد ۶.'],
+  ]);
+});
+
 test('single-file EPUB maps duplicate web names to the correct text and the contents', async (t) => {
   const o = book(t, { 'guide.md': [
     '# Intro', '', '[Contents](#quiz) [First](#quiz-1) [Last](#quiz-2) [Title](#rp-contents)', '',

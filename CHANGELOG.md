@@ -17,6 +17,9 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 - A phrase with an apostrophe, such as "Let's build GPT", keeps its order in Persian text. This also applies to a PDF.
 - With `--fonts`, code in an EPUB uses JetBrains Mono, and its Persian words use Vazirmatn. Before, the reader app chose the font.
 - Code in a sentence or a table of an EPUB has almost the size of the text beside it. It was much smaller.
+- A note for a code line of an EPUB has a small number, and the same number marks the line in the code.
+  Before, the note named a line number, but the code of an EPUB has no line numbers.
+- The link above a code block of an EPUB shows the file name without the name of the region.
 
 ## [0.5.0] - 2026-12-31
 

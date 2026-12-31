@@ -132,6 +132,7 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
       n.children.some((child) => child.properties?.dataFootnoteBackref !== undefined));
     if (p.id && !footnote) add('id', p.id);
     if (p.title) add('title', p.title);
+    if (p.dataRpNote) add('data-note', p.dataRpNote);
     if (p.lang) { add('lang', p.lang); add('xml:lang', p.lang); }
     if (['rtl', 'ltr', 'auto'].includes(p.dir)) add('dir', p.dir);
     if (p.dataFootnotes !== undefined) {

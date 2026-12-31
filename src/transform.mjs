@@ -639,7 +639,11 @@ async function renderCodeBlocks(root, ctx) {
         context: 'text-fence', documentDirection: ctx.documentDirection,
       }).direction : 'ltr';
       const columns = prose ? columnCount(node.value) : 0;
-      const html = renderEpubFence(node.value, dir, ctx.documentDirection);
+      const { noteLines = [], noteNumbers } = node.data ?? {};
+      const html = renderEpubFence(node.value, dir, ctx.documentDirection).split('\n').map((line, i) => {
+        const note = noteLines.indexOf(i + 1);
+        return note < 0 ? line : `${line}<span data-rp-note="${noteNumbers[note]}"></span>`;
+      }).join('\n');
       // A Persian prompt or message in a fence is text, not code. A parser drops the first line end in <pre>.
       parent.children[index] = {
         type: 'html',
