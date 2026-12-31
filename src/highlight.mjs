@@ -9,7 +9,7 @@ let highlighterPromise = null;
 function getHighlighter() {
   highlighterPromise ??= createHighlighter({
     themes: ['github-dark'],
-    langs: ['python', 'bash', 'json', 'javascript', 'yaml'],
+    langs: ['python', 'bash', 'powershell', 'json', 'javascript', 'yaml'],
   });
   return highlighterPromise;
 }

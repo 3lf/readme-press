@@ -22,6 +22,7 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 - Check output excerpts against local JSON recordings. Attach explanations to specific code lines and keep them outside the code.
 - Check exercise, hint and answer links with `study`. Generate a bilingual Markdown index with optional page numbers.
 - Assemble local files for several volumes with `collection`. Check editions, file names and hashes before publication.
+- Use `powershell` for a code fence in a PDF. It gets the same colored code panel as `bash`.
 
 ### Changed
 
