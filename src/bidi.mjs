@@ -8,6 +8,10 @@ const ARABIC_LETTER_RE = /(?=\p{Script=Arabic})\p{Letter}/u;
 const ARABIC_SLASH_BOUNDARY_RE = /(?=\p{Script=Arabic})\p{Letter}\/$/u;
 const LATIN_RE = /[A-Za-z]/u;
 const DIGIT_RE = /[0-9\u06F0-\u06F9]/u;
+const PERSIAN_MARK_RE = /[،؛]/u;
+// The last stop in "U.S." or "wait..." belongs to the word.
+const WORD_STOP_RE = /(?:\.|\b[A-Za-z]\.[A-Za-z])\.$/u;
+const SENTENCE_START_RE = /[.!?؟]\s|[«“"]/u;
 const STRUCTURED_RE = /[\[\]{}()=+*/×÷−<>≤≥≈:.,٫٬%٪]/u;
 
 // Directional overrides and isolates in source text are almost always an
@@ -46,7 +50,9 @@ function technicalMatches(text) {
     for (const match of text.matchAll(re)) {
       // A parenthesized/bracketed Persian sentence may contain a year. Do not
       // turn the whole phrase LTR, but keep scanning its inner technical runs.
-      if (pattern.whole && ARABIC_LETTER_RE.test(match[0])) continue;
+      // A Persian comma between names, as in (EAGLE-3، MTP), makes an RTL list.
+      if (pattern.whole && (ARABIC_LETTER_RE.test(match[0])
+        || (LATIN_RE.test(match[0]) && PERSIAN_MARK_RE.test(match[0])))) continue;
       matches.push({
         index: match.index,
         text: match[0],
@@ -62,8 +68,18 @@ function technicalMatches(text) {
   ));
 }
 
-/** Split mixed prose into logical-order text and isolated LTR runs. */
-export function segmentBidiText(value) {
+// The full stop of a Persian sentence stays outside the LTR run. A sentence
+// without Persian letters or digits before the run keeps its own full stop.
+function endsPersianSentence(run, before) {
+  return run.endsWith('.') && !WORD_STOP_RE.test(run)
+    && /\p{Script=Arabic}/u.test(before.split(SENTENCE_START_RE).at(-1));
+}
+
+/**
+ * Split mixed prose into logical-order text and isolated LTR runs.
+ * `before` is the text of the same line before this value.
+ */
+export function segmentBidiText(value, before = '') {
   const text = String(value ?? '');
   const segments = [];
   let last = 0;
@@ -81,8 +97,10 @@ export function segmentBidiText(value) {
     if (match.index > last) {
       segments.push({ text: text.slice(last, match.index), direction: null });
     }
-    segments.push({ text: match.text, direction: 'ltr' });
-    last = match.end;
+    const stop = endsPersianSentence(match.text, before + text.slice(0, match.index));
+    const end = stop ? match.end - 1 : match.end;
+    segments.push({ text: text.slice(match.index, end), direction: 'ltr' });
+    last = end;
   }
 
   if (last < text.length) segments.push({ text: text.slice(last), direction: null });

@@ -28,6 +28,10 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 - TypeScript users must replace interface extensions of `ReadmePressConfig` and `LoadedConfig` with intersections (`&`).
   Check `structure` before you call `selectBook` on a general config. See the [migration examples](./docs/programmatic-api.md#typescript-migration-for-single-files).
 
+### Fixed
+
+- Put the full stop of a Persian sentence on the correct side of a Latin word, also after a formula. English sentences and abbreviations such as U.S. stay whole.
+
 ## [0.4.0] - 2026-10-01
 
 ### Added

@@ -95,8 +95,8 @@ function startsWithLatinProse(value) {
   return /^[A-Za-z][A-Za-z'’-]*(?:[ \t]+[A-Za-z][A-Za-z'’-]*){3,}(?:[ \t]|[.,:;!?]|$)/u.test(firstLine);
 }
 
-function wrapBidiInHastText(node) {
-  return segmentBidiText(node.value).map((segment) => {
+function wrapBidiInHastText(node, before) {
+  return segmentBidiText(node.value, before).map((segment) => {
     if (!segment.direction) return { type: 'text', value: segment.text };
     return {
       type: 'element', tagName: 'bdi',
@@ -131,8 +131,12 @@ function isolateCurrencyInHast(node) {
 function isolateBidiDescendants(node) {
   if (!node.children) return;
   const skip = new Set(['bdi', 'code', 'pre', 'svg', 'style', 'script']);
+  let before = '';
   node.children = node.children.flatMap((child) => {
-    if (child.type === 'text') return wrapBidiInHastText(child);
+    // A formula or a link can split a sentence into several text nodes.
+    const context = before;
+    before = child.tagName === 'br' ? '' : context + hastText(child);
+    if (child.type === 'text') return wrapBidiInHastText(child, context);
     if (child.type === 'element' && !skip.has(child.tagName)) isolateBidiDescendants(child);
     return [child];
   });
