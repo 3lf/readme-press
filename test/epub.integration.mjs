@@ -121,15 +121,15 @@ test('EPUB covers keep their proportions when a reader starts with a short frame
 });
 
 // Open the first chapter of a new EPUB as a reader does: the real XHTML with its style sheet.
-async function openChapter(t, markdown, { language = 'en', ...options } = {}) {
+async function openChapter(t, markdown, { language = 'en', config = {}, files = {}, ...options } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'press-page-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const configFile = join(dir, 'book.mjs');
   writeFileSync(configFile, 'export default ' + JSON.stringify({
     metadata: { title: 'Pages', author: 'Lee', edition: '1', language },
-    source: ['a.md'], math: true, repository: { url: 'https://example.com/guide' },
+    source: ['a.md'], math: true, repository: { url: 'https://example.com/guide' }, ...config,
   }));
-  writeFileSync(join(dir, 'a.md'), '# A\n\n' + markdown);
+  for (const [name, text] of Object.entries({ ...files, 'a.md': '# A\n\n' + markdown })) writeFileSync(join(dir, name), text);
   const out = join(dir, 'book.epub');
   await runEpub({ configFile, out, ...options });
   for (const [name, bytes] of Object.entries(unzipSync(readFileSync(out)))) {
@@ -333,4 +333,39 @@ test('EPUB code uses the bundled fonts, and code in a sentence has almost the si
     assert.deepEqual(families, [fonts ? 'JetBrainsMono, Vazirmatn, monospace' : 'monospace, monospace']);
     if (fonts) assert.ok(loaded.includes('JetBrainsMono') && loaded.includes('Vazirmatn'), loaded.join());
   }
+});
+
+test('the number of an EPUB note does not touch the code or the edge, and a copy of the code does not contain it', async (t) => {
+  const lines = Array.from({ length: 40 }, (_, i) => `${'x'.repeat(i + 12)} = ${i}`); // Some lines fill the page.
+  const code = lines.join('\n');
+  const notes = { 'code.py': lines.map((line, i) => [line, `Title ${i}`, 'Text.']) };
+  const page = await openChapter(t, '<!-- src: code.py -->\n```python\n' + code + '\n```', {
+    files: { 'code.py': code }, config: { examples: { root: '.', ref: 'a'.repeat(40), notes } },
+  });
+  for (const width of [306, 390]) {
+    for (const size of [100, 150]) {
+      await setPage(page, width, size, false);
+      const marks = await page.evaluate(() => [...document.querySelectorAll('code [data-note]')].map((mark) => {
+        const range = document.createRange(), text = mark.previousSibling, style = getComputedStyle(mark, '::before');
+        range.setStart(text, text.length - 1);
+        range.setEnd(text, text.length);
+        const last = range.getBoundingClientRect(), own = mark.getBoundingClientRect(), box = mark.closest('pre').getBoundingClientRect();
+        const left = own.left + Number.parseFloat(style.marginLeft);
+        return {
+          number: style.content, edge: box.right - left - Number.parseFloat(style.width),
+          code: own.top > last.bottom ? left - box.left : left - last.right, // The number can stand on the next line.
+        };
+      }));
+      assert.deepEqual(marks.map(({ number }) => number), lines.map((_, i) => `"${i + 1}"`));
+      for (const { number, edge, code } of marks) assert.ok(edge >= 2 && code >= 2, `${number} at ${width}px, ${size}%: ${edge} ${code}`);
+    }
+  }
+  const { copy, hidden, note } = await page.evaluate(() => {
+    getSelection().selectAllChildren(document.querySelector('pre'));
+    const line = document.querySelector('.rp-line');
+    return { copy: String(getSelection()).trim(), hidden: line.getBoundingClientRect().width, note: line.closest('p').textContent };
+  });
+  assert.equal(copy, code);
+  assert.equal(hidden, 1);
+  assert.equal(note, 'Line 1 · Title 0 Text.'); // A screen reader finds the line without the style sheet.
 });

@@ -154,3 +154,6 @@ It rejects unused notes, repeated excerpts with the same note key and duplicate 
 
 Press numbers lines from the start of the displayed code. It uses Persian labels for Persian books and English labels otherwise.
 The note text stays outside the code. The source map lists the line numbers in `noteLines`.
+In an EPUB, lines can wrap. There a small number marks each noted line, and its note starts with the same number.
+The numbers come from the style sheet, so a copy of the code does not contain them.
+The line number stays in the note for a screen reader and for a reader without CSS.

@@ -29,6 +29,14 @@ pre { margin: 1.3em 0; border-inline-start: .2em solid #279c8b; background: rgba
 pre[dir="rtl"], code[dir="rtl"] { font-family: inherit; font-size: .95em; font-variant-ligatures: normal; }
 pre[dir="rtl"] { line-height: 1.9; }
 pre code { font-size: .723em; white-space: inherit; }
+/* The number of a note at the end of its code line and at the start of the note. A copy of the code does not
+   contain it. The text "Line 8" stays in the file for a screen reader and for a reader without CSS. */
+[data-note]::before { content: attr(data-note); display: inline-block; box-sizing: border-box; min-width: 1.5em; height: 1.5em;
+  border: 1px solid #718fac; border-radius: .75em; font-size: .8em; font-weight: bold; line-height: calc(1.5em - 2px); text-align: center; }
+p[data-note]::before { margin-inline-end: .4em; }
+/* At the end of a full line, the number can use the padding of the box, but it does not touch the edge. */
+code [data-note]::before { margin-inline: .25em -1.15em; }
+.rp-line { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 figure { margin: 1.2em 0; text-align: center; break-inside: avoid; }
 img { max-width: 100%; height: auto; vertical-align: middle; }
 figure img { max-height: 85vh; object-fit: contain; }

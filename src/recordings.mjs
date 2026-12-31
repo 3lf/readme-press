@@ -101,13 +101,18 @@ export function addNotes(key, block, source, config, ctx) {
       || !original.includes(text) || original.indexOf(text) !== original.lastIndexOf(text)) {
       throw new Error(`A note needs exactly one matching line in "${key}": ${text}`);
     }
-    const n = (index + 1).toLocaleString(fa ? 'fa' : 'en', { useGrouping: false });
-    const line = fa ? `خط ${n}` : `Line ${n}`;
-    annotations.set(index + 1, `<p><strong>${line} · <bdi>${escapeHtmlText(title)}</bdi></strong> ${escapeHtmlText(comment)}</p>`);
+    annotations.set(index + 1, `<bdi>${escapeHtmlText(title)}</bdi></strong> ${escapeHtmlText(comment)}</p>`);
   }
+  const number = (n) => n.toLocaleString(fa ? 'fa' : 'en', { useGrouping: false });
   const noteLines = [...annotations.keys()].sort((a, b) => a - b);
-  const body = noteLines.map((line) => annotations.get(line)).join('');
-  block.data = { ...block.data, noteLines, lineNotes: `<div class="rp-line-notes" dir="${ctx.documentDirection}">${body}</div>` };
+  const noteNumbers = noteLines.map((_, i) => number(i + 1));
+  const body = noteLines.map((line, i) => {
+    const place = `${fa ? 'خط' : 'Line'} ${number(line)} · `;
+    // Lines wrap in an EPUB. Its style sheet shows the number of the note, here and at the end of the code line.
+    const start = ctx.epub ? `<p data-rp-note="${noteNumbers[i]}"><strong><span class="rp-line">${place}</span>` : `<p><strong>${place}`;
+    return start + annotations.get(line);
+  }).join('');
+  block.data = { ...block.data, noteLines, noteNumbers, lineNotes: `<div class="rp-line-notes" dir="${ctx.documentDirection}">${body}</div>` };
 }
 
 export function checkRecordings(config, ctx) {
