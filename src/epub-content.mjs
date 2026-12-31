@@ -77,8 +77,9 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
       if (!item?.markup) throw new Error('Invalid EPUB equation.');
       if (epub.math === 'mathml') hasMath = true;
       else hasVisual = true;
-      const type = item.displayMode ? 'formula equation' : 'formula';
-      return `<bdi class="${type}" dir="ltr" tabindex="0">${item.markup}</bdi>`;
+      const type = `formula${item.displayMode ? ' equation' : ''}${item.parts ? ' parts' : ''}`;
+      const style = item.style ? ` style="${item.style}"` : '';
+      return `<bdi class="${type}" dir="ltr"${style}>${item.markup}</bdi>`;
     }
     const footnote = tag === 'li' && p.id && node.children.some((n) => n.tagName === 'p' &&
       n.children.some((child) => child.properties?.dataFootnoteBackref !== undefined));
