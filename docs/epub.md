@@ -51,6 +51,10 @@ Fractions, roots and brackets with a flexible height stay whole.
 If a part is still too wide, a reader with CSS container queries makes the formula smaller.
 A formula never needs a sideways scroll. Some readers hide a block that scrolls in page mode.
 
+A table does not scroll sideways, so its rows can continue on the next page.
+Each column is as wide as its longest word or number. If the table does not fit, it gets a smaller font.
+Below 60% of the normal font size, words can break. Very long words, for example file names, can always break.
+
 ## Link to the pages of a PDF edition
 
 Enable `sourceMap` in the config. Use the same source revision, metadata and release version for both commands.

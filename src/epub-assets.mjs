@@ -55,9 +55,10 @@ async function equationImages(equations, save) {
         }
         const png = await page.screenshot({ type: 'png', clip, captureBeyondViewport: true });
         const href = save('png', png);
-        seen.set(item.formula, `<img src="${href}" alt="${attr(item.tex)}" style="width:${clip.width / 20}em" />`);
+        const width = clip.width / 20;
+        seen.set(item.formula, { width, markup: `<img src="${href}" alt="${attr(item.tex)}" style="width:${width}em" />` });
       }
-      item.markup = seen.get(item.formula);
+      Object.assign(item, seen.get(item.formula));
     }
   } finally {
     await browser.close();

@@ -34,6 +34,8 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 - Read lists of Latin names from right to left in EPUB chapter titles and contents. Keep brackets beside the Persian text when a name wraps.
 - Wrap wide MathML formulas on a narrow EPUB page, or make them smaller. Some readers did not show a formula that was wider than the page.
 - Keep each line of a paragraph at an EPUB page break. In WebKit page mode, some lines were lost.
+- Show all rows of a table in EPUB page mode. Readers with Chromium lost the rows after the first page. WebKit did not draw a table that was wider than the page.
+- Keep words and numbers whole in the narrow columns of an EPUB table. A wide table gets a smaller font.
 
 ## [0.4.0] - 2026-10-01
 
