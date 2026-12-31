@@ -152,6 +152,7 @@ test('EPUB formulas fit a narrow page at each text size without a sideways scrol
   ];
   const page = await openChapter(t, [...formulas.map((tex) => `\`\`\`math\n${tex}\n\`\`\``),
     'The sum $`512 \\times 4.5 / 8 + 128 \\times 4.25 / 8 = 288 + 68 = 356`$ is in the text.',
+    '> The ratio $`(10.2 - 1) / (32 - 1) \\approx 0.3`$ is in a box.',
     '| A long column title | Result | A second long title |\n|---|---|---|\n| Some words in a cell | $`1024 \\times 768`$ | More words in a cell |',
   ].join('\n\n'));
   // Use one font, so that the widths are the same on each computer.

@@ -46,8 +46,9 @@ table { border-collapse: collapse; font-size: .94em; min-width: 100%; }
 th,td { text-align: start; vertical-align: top; padding: .4em; border-bottom: 1px solid rgba(128,128,128,.4); }
 th,tr:nth-child(even) { background: rgba(113,143,172,.11); }
 td img.small { width: 1.8em; margin-inline-end: .5em; }
+/* The limit of 5% keeps room for formulas and long words if the text is large. */
 blockquote,.callout,.answer-details { margin: 1em 0; border-inline-start: .2em solid #db9043;
-  padding: .3em 1em; background: rgba(219,144,67,.08); }
+  padding: .3em 1em; padding-inline: min(1em, 5%); background: rgba(219,144,67,.08); }
 .answer-summary { font-weight: bold; }
 .rp-example, .notes { font-size: .9em; }
 .notes { margin-block-start: 2.4em; border-block-start: 1px solid #279c8b; }
