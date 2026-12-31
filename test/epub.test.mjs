@@ -184,10 +184,9 @@ test('EPUB records the width of a text table, but not of code, Persian text or t
   const fences = [['', table], ['text', ['A title above the table', ...table]], ['python', code], ['text', persian], ['text', table.slice(1)]];
   const o = book(t, { 'a.md': ['# A', ...fences.map(([lang, lines]) => `\`\`\`${lang}\n${lines.join('\n')}\n\`\`\``)].join('\n\n') });
   await runEpub(o);
-  const blocks = [...open(o.out).xml('chapter-1.xhtml').matchAll(/<pre dir="(\w+)"([^>]*)><code dir="\1">([^<]*)<\/code><\/pre>/gu)];
+  const blocks = [...open(o.out).xml('chapter-1.xhtml').matchAll(/<pre dir="\w+"([^>]*)>/gu)].map(([, attributes]) => attributes);
   const marked = ' style="--width:13.2" class="columns"';
-  assert.deepEqual(blocks.map(([, , attributes]) => attributes), [marked, marked, '', '', '']);
-  assert.deepEqual(blocks.map(([, , , text]) => text), fences.map(([, lines]) => lines.join('\n')));
+  assert.deepEqual(blocks, [marked, marked, '', '', '']);
 });
 
 test('EPUB keeps relative links for a single source on the requested revision', async (t) => {
@@ -253,6 +252,49 @@ test('EPUB titles, contents and sentences keep the order of Latin words in Persi
   assert.match(chapter, /خراب می‌شه \(<bdi>Model Collapse<\/bdi>\)<.*<\/h2>/u);
   assert.ok(nav.includes('خراب می‌شه (<bdi>Model Collapse</bdi>)</a>'));
   assert.match(chapter, /خطا \(<bdi>Loss = 2<\/bdi>\) و تابع .*f\(x\)<\/code> و <bdi>get\(x\)<\/bdi> بمونه/u);
+});
+
+test('an EPUB keeps each Persian piece of code and output in its place, and a copy is equal to the source', async (t) => {
+  const python = 'DAYS = ["دوشنبه", "سه‌شنبه"]\nprint("نرخ نداریم.")  # a < b';
+  const output = 'توکن  سلام\nطول   2';
+  const prompt = ['', 'به پوشه `legacy/` دست نزن.', '', 'python -m pytest -q', 'به «Hi, where’s my order?» جواب بده.'].join('\n');
+  const o = book(t, { 'a.md': ['# A', '```python', python, '```', '', '<div dir="ltr">', '', '```', output, '```', '', '</div>', '',
+    '```text', prompt, '```', '', 'بگو `کار دیر می‌شه.` و `x = "سلام."` و `f(x)`.'].join('\n') });
+  await runEpub(o);
+  const chapter = open(o.out).xml('chapter-1.xhtml');
+  const fences = [...chapter.matchAll(/<pre [^]*?<\/pre>/gu)].map(([html]) => html);
+  const text = (html) => html.replace(/<[^>]*>/gu, '').replaceAll('&lt;', '<').replaceAll('&#x3C;', '<');
+  assert.deepEqual(fences.map(text), [python, output, prompt]);
+  const pieces = (html) => [...html.matchAll(/<bdi dir="(\w+)"[^>]*>([^<]*)<\/bdi>/gu)].map(([, direction, value]) => `${direction} ${value}`);
+  assert.deepEqual(fences.map(pieces), [
+    ['rtl دوشنبه', 'rtl سه‌شنبه', 'rtl نرخ نداریم.'],
+    ['rtl توکن', 'rtl سلام', 'rtl طول'],
+    ['ltr `legacy/`', 'ltr python -m pytest -q', 'ltr Hi, where’s my order?'],
+  ]);
+  assert.deepEqual(fences.map((html) => html.match(/<pre dir="(\w+)">(<code dir="ltr">)?/u).slice(1)), [
+    ['ltr', '<code dir="ltr">'], ['ltr', '<code dir="ltr">'], ['rtl', undefined], // A prompt is text, not code.
+  ]);
+  assert.match(chapter, /بگو <code dir="rtl">کار دیر می‌شه\.<\/code> و <code dir="ltr">x = "<bdi dir="rtl">سلام\.<\/bdi>"<\/code> و <code dir="ltr">f\(x\)</u);
+});
+
+test('an English line, a Latin term or a phrase with an apostrophe is one run in a Persian EPUB page', async (t) => {
+  const o = book(t, { 'a.md': ["# متن Let's build GPT",
+    'It is with the courier, and we expect it [tomorrow](https://example.org).',
+    'مدل LLM (Large Language Model) و تقطیر (Distillation) رو ببین.',
+    '| اصطلاح | حافظه |\n|---|---|\n| LLM (Large Language Model)<br>مدل زبانی | ۲۴ GiB |',
+  ].join('\n\n') });
+  await runEpub(o);
+  const { xml } = open(o.out);
+  const marked = (html) => html.replace(/<bdi dir="ltr"[^>]*>/gu, '⟨').replaceAll('</bdi>', '⟩');
+  const chapter = marked(xml('chapter-1.xhtml'));
+  for (const expected of [
+    "متن ⟨Let's build GPT⟩</h1>",
+    '<p>⟨It is with the courier, and we expect it <a href="https://example.org/">tomorrow</a>.⟩</p>',
+    '<p>مدل ⟨LLM (Large Language Model)⟩ و تقطیر (⟨Distillation⟩) رو ببین.</p>',
+    '<td>⟨LLM (Large Language Model)⟩<br />مدل زبانی</td>',
+    '<td>⟨۲۴⟩ ⟨GiB⟩</td>', // A Persian amount reads from right to left.
+  ]) assert.ok(chapter.includes(expected), expected);
+  assert.ok(marked(xml('nav.xhtml')).includes("متن ⟨Let's build GPT⟩</a>"));
 });
 
 test('single-file EPUB maps duplicate web names to the correct text and the contents', async (t) => {

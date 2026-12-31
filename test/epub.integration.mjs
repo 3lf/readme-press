@@ -121,12 +121,12 @@ test('EPUB covers keep their proportions when a reader starts with a short frame
 });
 
 // Open the first chapter of a new EPUB as a reader does: the real XHTML with its style sheet.
-async function openChapter(t, markdown, options) {
+async function openChapter(t, markdown, { language = 'en', ...options } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'press-page-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const configFile = join(dir, 'book.mjs');
   writeFileSync(configFile, 'export default ' + JSON.stringify({
-    metadata: { title: 'Pages', author: 'Lee', edition: '1', language: 'en' },
+    metadata: { title: 'Pages', author: 'Lee', edition: '1', language },
     source: ['a.md'], math: true, repository: { url: 'https://example.com/guide' },
   }));
   writeFileSync(join(dir, 'a.md'), '# A\n\n' + markdown);
@@ -270,4 +270,45 @@ test('EPUB text tables get a smaller font on a phone only if their rows then fit
     assert.deepEqual((await blocks(744, 100)).map(({ size, rows }) => [size, rows]), [[11.6, 1], [11.6, 1], [11.6, 1]]);
     for (const { size, inside } of [short, long, python, ...await blocks(347, 200)]) assert.ok(size >= 9 && inside);
   }
+});
+
+test('EPUB code, output and English lines keep their reading order, and a Persian prompt has the font of the text', async (t) => {
+  const page = await openChapter(t, [
+    '```python', 'days = ["دوشنبه", "سه‌شنبه"]', 'print("نرخ نداریم.")', 'day = "پنجشنبه 2027-03-21"', '```', '',
+    '<div dir="ltr">', '', '```', 'توکن  سلام  7', '```', '', '</div>', '',
+    '```text', 'به پوشه `legacy/` دست نزن.', 'بعد صبر کن.', '```', '',
+    'The box is with the courier, and we expect it.',
+  ].join('\n'), { language: 'fa' });
+  // Return the place of each text on the page.
+  const places = (texts) => page.evaluate((texts) => texts.map((text) => {
+    const range = document.createRange(), nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (nodes.nextNode()) {
+      const start = nodes.currentNode.data.indexOf(text);
+      if (start < 0) continue;
+      range.setStart(nodes.currentNode, start);
+      range.setEnd(nodes.currentNode, start + text.length);
+      const { left, right, top } = range.getBoundingClientRect();
+      return { left, right, top };
+    }
+    throw new Error(`No text: ${text}`);
+  }), texts);
+  const leftToRight = async (...texts) => {
+    const found = await places(texts);
+    for (let i = 1; i < found.length; i += 1) assert.ok(found[i - 1].right <= found[i].left + 1, `${texts[i - 1]} before ${texts[i]}`);
+  };
+  for (const width of [306, 744]) {
+    await setPage(page, width, 100, false);
+    await leftToRight('days', 'دوشنبه', 'سه‌شنبه', ']');
+    await leftToRight('print', '.', 'نداریم', 'نرخ'); // The full stop is at the end of the Persian sentence.
+    await leftToRight('day = ', '2027', '-03', '-21', 'پنجشنبه');
+    await leftToRight('توکن', 'سلام', '7');
+    await leftToRight('legacy', '/`', 'پوشه');
+    await leftToRight('box', 'courier', 'and');
+  }
+  const [prompt, text] = await page.evaluate(() => ['pre[dir="rtl"]', 'p'].map((selector) => {
+    const { fontFamily, fontSize } = getComputedStyle(document.querySelector(selector));
+    return { fontFamily, size: Number.parseFloat(fontSize) };
+  }));
+  assert.equal(prompt.fontFamily, text.fontFamily);
+  assert.ok(prompt.size >= 0.9 * text.size && prompt.size <= text.size);
 });

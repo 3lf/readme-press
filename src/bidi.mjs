@@ -21,8 +21,10 @@ export const BIDI_CONTROL_RE = /[\u202A-\u202E\u2066-\u2069]/u;
 
 // A leading slash belongs to a path only at a token boundary. In Persian
 // prose such as نقش/Context it is the authored separator, not part of Context.
-const LATIN_TOKEN_SOURCE = String.raw`(?:[A-Za-z][A-Za-z0-9+.-]*://|--|(?<![\p{L}\p{N}])[/\\])?(?:[A-Za-z][A-Za-z0-9۰-۹./+#&_%\-]*|[0-9۰-۹][A-Za-z0-9۰-۹./+#&_%\-]*[A-Za-z][A-Za-z0-9۰-۹./+#&_%\-]*)`;
-const LATIN_RUN_SOURCE = String.raw`${LATIN_TOKEN_SOURCE}(?:[ \t]+[A-Za-z0-9۰-۹./+#&_%\-]+)*`;
+const LATIN_TOKEN_SOURCE = String.raw`(?:[A-Za-z][A-Za-z0-9+.-]*://|--|(?<![\p{L}\p{N}])[/\\])?(?:[A-Za-z](?:[A-Za-z0-9۰-۹./+#&_%\-]|['’](?=[A-Za-z]))*|[0-9۰-۹][A-Za-z0-9۰-۹./+#&_%\-]*[A-Za-z][A-Za-z0-9۰-۹./+#&_%\-]*)`;
+const LATIN_RUN_SOURCE = String.raw`${LATIN_TOKEN_SOURCE}(?:[ \t]+(?:[A-Za-z0-9۰-۹./+#&_%\-]|(?<=[A-Za-z])['’](?=[A-Za-z]))+)*`;
+// An EPUB page can wrap a Latin term with its Latin explanation, such as LLM (Large Language Model).
+const TERM_PATTERN = { source: String.raw`${LATIN_RUN_SOURCE}[ \t]+\([A-Za-z][^()\n]*\)`, whole: true };
 const CALL_SOURCE = String.raw`${LATIN_TOKEN_SOURCE}\([^()\n]*\)`;
 const PAREN_TECH_SOURCE = String.raw`\([^()\n]*[A-Za-z0-9۰-۹][^()\n]*\)`;
 const BRACKET_TECH_SOURCE = String.raw`(?:\[[^\]\n]*[A-Za-z0-9۰-۹][^\]\n]*\]|\{[^}\n]*[A-Za-z0-9۰-۹][^}\n]*\})`;
@@ -43,9 +45,9 @@ function normalizeDirection(direction) {
   return direction === 'ltr' ? 'ltr' : 'rtl';
 }
 
-function technicalMatches(text) {
+function technicalMatches(text, terms) {
   const matches = [];
-  for (const [priority, pattern] of TECHNICAL_PATTERNS.entries()) {
+  for (const [priority, pattern] of [...(terms ? [TERM_PATTERN] : []), ...TECHNICAL_PATTERNS].entries()) {
     const re = new RegExp(pattern.source, 'gu');
     for (const match of text.matchAll(re)) {
       // A parenthesized/bracketed Persian sentence may contain a year. Do not
@@ -77,14 +79,15 @@ function endsPersianSentence(run, before) {
 
 /**
  * Split mixed prose into logical-order text and isolated LTR runs.
- * `before` is the text of the same line before this value.
+ * `before` is the text of the same line before this value. With `terms`, a Latin term
+ * and its Latin explanation in brackets are one run.
  */
-export function segmentBidiText(value, before = '') {
+export function segmentBidiText(value, before = '', { terms = false } = {}) {
   const text = String(value ?? '');
   const segments = [];
   let last = 0;
   let keepNativeUntil = 0;
-  for (const match of technicalMatches(text)) {
+  for (const match of technicalMatches(text, terms)) {
     if (match.index < keepNativeUntil) continue;
     if (match.index < last) continue;
     // A slash joining Persian and Latin is author punctuation. Browser bidi
@@ -105,6 +108,59 @@ export function segmentBidiText(value, before = '') {
 
   if (last < text.length) segments.push({ text: text.slice(last), direction: null });
   return segments.length ? segments : [{ text, direction: null }];
+}
+
+const RTL_LETTER = String.raw`(?=\p{Script=Arabic})\p{Letter}`;
+// A string of a program with its quotes, or a comment with its sign.
+const LITERAL_RE = /("""|''')[^]*?(?:\1|$)|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`[^`]*`|(?<!\S)(?:#|\/\/).*/gu;
+// These parts keep their place from left to right: quotes, escapes, {values}, line ends and the sign of a comment.
+const LITERAL_PART_RE = new RegExp(String.raw`(["'\x60]+|\\(?:u[\dA-Fa-f]{4}|x[\dA-Fa-f]{2}|.)|\{(?:(?!${RTL_LETTER})[^{}\n])*\}|\n|^(?:#+|\/\/+)[ \t]*)`, 'u');
+const CELL_RE = /(\n|\t|["'`]| {2,})/u;
+// A Persian amount starts with its number. A last mark and a closing bracket belong to the text before them.
+const RTL_RUN_RE = new RegExp(String.raw`(?:[۰-۹][۰-۹٫٬.,/]* )?${RTL_LETTER}(?:.*(?:${RTL_LETTER}|[۰-۹]))?[\p{M}\u200C]*[.!؟?،؛…%٪»)\]]*`, 'u');
+
+function rtlRun(part, { sentence = false, last = false } = {}) {
+  const match = part.match(RTL_RUN_RE);
+  if (!match) return [{ text: part, direction: null }];
+  let start = match.index, end = start + match[0].length;
+  // A comment such as "GPU چیه؟" starts with a Latin word, and "مثل 2027-03-21" ends with a date.
+  if (sentence && /^[A-Za-z0-9][\w.%-]* $/u.test(part.slice(0, start))) start = 0;
+  if (sentence && last) end = part.trimEnd().length;
+  else if (last && part[end] === ':') end += 1;
+  // Keep both brackets of a pair on the same side.
+  const extra = () => {
+    const run = part.slice(start, end);
+    return (run.match(/[»)\]]/gu) ?? []).length - (run.match(/[«([]/gu) ?? []).length;
+  };
+  while (/[»)\]]/u.test(part[end - 1]) && extra() > 0) end -= 1;
+  while (/[«([]/u.test(part[start - 1] ?? '') && extra() > 0) start -= 1;
+  const run = part.slice(start, end);
+  return [
+    { text: part.slice(0, start), direction: null },
+    { text: run, direction: 'rtl', segments: segmentBidiText(run) },
+    { text: part.slice(end), direction: null },
+  ];
+}
+
+/**
+ * Split code or program output, which runs from left to right. Each Persian piece in it is an RTL segment
+ * with LTR segments of its own. Without them, two strings change places, and a full stop moves to the first word.
+ */
+export function segmentCodeText(value) {
+  const segments = [];
+  const add = (parts, sentence) => parts.forEach((part, i) => {
+    const next = parts[i + 1]; // A colon before a {value} or a wide space stays between the two parts.
+    const last = next === undefined || /^["'`\n\\]/u.test(next);
+    segments.push(...(i % 2 ? [{ text: part, direction: null }] : rtlRun(part, { sentence, last })));
+  });
+  let from = 0;
+  for (const { index, 0: literal } of value.matchAll(LITERAL_RE)) {
+    add(value.slice(from, index).split(CELL_RE), false);
+    add(literal.split(LITERAL_PART_RE), true);
+    from = index + literal.length;
+  }
+  add(value.slice(from).split(CELL_RE), false);
+  return segments.filter(({ text }) => text);
 }
 
 /**

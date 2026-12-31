@@ -23,6 +23,9 @@ pre { margin: 1.3em 0; border-inline-start: .2em solid #279c8b; background: rgba
   padding: .8em; text-align: start; line-height: 1.5; white-space: pre-wrap;
   word-wrap: break-word; overflow-wrap: anywhere; tab-size: 4; }
 @media (max-width: 30em) { .columns { padding-inline: .4em; } } /* A text table needs the room. */
+/* A Persian prompt or message in a fence is text, not code. */
+pre[dir="rtl"], code[dir="rtl"] { font-family: inherit; font-size: .95em; }
+pre[dir="rtl"] { line-height: 1.9; }
 pre code { white-space: inherit; }
 figure { margin: 1.2em 0; text-align: center; break-inside: avoid; }
 img { max-width: 100%; height: auto; vertical-align: middle; }
