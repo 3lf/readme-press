@@ -70,7 +70,7 @@ const isSide = (node) => isIcon(node) && /^(?:left|right)$/u.test(node.propertie
 // Estimate the longest word of a table cell in em. The font of the reader is unknown and a header
 // is bold, so add 10%. In code, each letter is as wide as a digit. A word of more than 8em can break,
 // for example a file name. A formula cannot.
-function longestWord(cell, equations) {
+function longestWord(cell, equations, amounts) {
   const size = (word) => Math.min(8, 1.1 * textWidth(word));
   let line = '', width = 0, marks = 0, icon = 0;
   visit(cell, (node, _index, parent) => {
@@ -89,7 +89,7 @@ function longestWord(cell, equations) {
     width = Math.max(width, equations[formula].width);
     return SKIP;
   });
-  const words = line.replace(AMOUNT_RE, '\u00a0').match(/[^ \t\r\n\-\u2013\u2014]+[\-\u2013\u2014]*/gu) ?? []; // A line can break after a dash.
+  const words = line.replace(AMOUNT_RE, amounts ? '\u00a0' : ' ').match(/[^ \t\r\n\-\u2013\u2014]+[\-\u2013\u2014]*/gu) ?? []; // A line can break after a dash.
   return Math.max(width, ...words.map(size));
 }
 
@@ -97,7 +97,7 @@ function longestWord(cell, equations) {
 // width of each column in the first row, and the width of the table. Both are in em. A cell has
 // 0.8em of padding, and the font size of a table is 0.94em.
 function measureTable(table, equations, styles) {
-  const rows = [], columns = [];
+  const rows = [];
   visit(table, 'element', (node) => {
     if (node.tagName !== 'tr') return undefined;
     rows.push(node.children.filter(({ tagName }) => tagName === 'td' || tagName === 'th'));
@@ -106,12 +106,16 @@ function measureTable(table, equations, styles) {
   if (rows.flat().some(({ properties: p }) => p.rowSpan > 1)) return 0;
   // A title above several columns has no effect on one column.
   const plain = rows.filter((row) => !row.some(({ properties: p }) => p.colSpan > 1));
-  for (const row of plain) {
-    row.forEach((cell, i) => { columns[i] = Math.max(columns[i] ?? 0, longestWord(cell, equations) + 0.8); });
-  }
   if (!plain.length) return 0;
+  // Keep each amount on one line. But if the font then gets too small on a phone, an amount can break before its unit.
+  let columns, width;
+  for (const amounts of [true, false]) {
+    columns = [];
+    for (const row of plain) row.forEach((cell, i) => { columns[i] = Math.max(columns[i] ?? 0, longestWord(cell, equations, amounts) + 0.8); });
+    width = 0.94 * columns.reduce((sum, em) => sum + em, 0);
+    if (width <= 24) break;
+  }
   plain[0].forEach((cell, i) => styles.set(cell, `--column:${columns[i].toFixed(1)}`));
-  const width = 0.94 * columns.reduce((sum, em) => sum + em, 0);
   styles.set(table, `--width:${width.toFixed(1)}`);
   return width;
 }
