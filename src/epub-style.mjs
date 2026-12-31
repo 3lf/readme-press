@@ -15,7 +15,7 @@ h3 { font-size: 1.12em; }
 @media (max-width: 24em) { h1 { font-size: 1.27em; } h2 { font-size: 1.16em; } }
 /* Do not leave out widows: Apple Books then uses 2, and its WebKit loses a line at some page breaks. */
 p { margin: .85em 0; orphans: 2; widows: 1; }
-ol,ul { padding-inline-start: 1.5em; }
+ol,ul { padding-inline: 1.5em 0; } /* Some readers add a space at the other side. */
 /* Some readers set break-word for links. Then a long link makes a table column too wide. */
 a { color: #005966; text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere; }
 /* With one generic name, a browser starts from 13px and not from the size of the text. */
@@ -44,8 +44,13 @@ figure img { max-height: 85vh; object-fit: contain; }
 .equation { display: block; margin: 1em 0; text-align: center; break-inside: avoid; }
 .equation, .columns, .table-wrap { container-type: inline-size; }
 td .equation, th .equation, td .columns, th .columns { container-type: normal; }
-/* Without this rule, Chromium makes a table column narrower than a formula in it. */
-math { overflow-wrap: normal; }
+/* A line does not end at this space, and it does not start with the full stop after a formula. */
+.keep, .stop { white-space: nowrap; }
+.stop > .formula { white-space: normal; max-width: calc(100% - .7em); }
+td .stop, th .stop, .wide .keep { white-space: normal; }
+/* Without the first rule, Chromium makes a table column narrower than a formula in it. Some readers
+   set old style numbers for the text. A formula needs normal ones. */
+math { overflow-wrap: normal; font-variant-numeric: lining-nums; }
 /* The parts of a wide formula wrap like words. In a display formula, the next line is indented. */
 .parts bdi { display: inline-block; max-width: 100%; box-sizing: border-box; }
 .parts.equation { line-height: 1.2; }
@@ -73,8 +78,15 @@ ${steps}
 table { border-collapse: collapse; font-size: .94em; min-width: 100%; }
 th,td { box-sizing: border-box; text-align: start; vertical-align: top; padding: .4em; border-bottom: 1px solid rgba(128,128,128,.4); }
 th,tr:nth-child(even) { background: rgba(113,143,172,.11); }
-td img.small { width: 1.8em; margin-inline-end: .5em; }
-/* The bar of a chart is a stretched picture. Apple Books sets contain for each picture, and then each bar is a thin line. */
+/* An icon has the same size in each table and box. The text of a header or a box starts beside its icon. */
+img.small { width: 1.8em; margin-inline-end: .5em; }
+th img.small { float: inline-start; }
+img.small.right { float: right; margin: 0 0 0 .5em; }
+img.small.left { float: left; margin: 0 .5em 0 0; }
+.box > p:first-of-type { margin-block-start: 0; }
+.box > p:last-child { margin-block-end: 0; }
+/* The bar of a chart is a stretched picture. Apple Books and ReadiumCSS set contain for each picture, and then each bar
+   is a thin line. */
 img[style*="height:"] { object-fit: fill; }
 /* The limit of 5% keeps room for formulas and long words if the text is large. */
 blockquote,.callout,.answer-details { margin: 1em 0; border-inline-start: .2em solid #db9043;

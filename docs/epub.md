@@ -28,6 +28,8 @@ Readers can override the fonts.
 - The exporter adds no text to the cover image. Use an image that already shows the title and the author.
 - Keep the text of your links and images meaningful. Decorative images can use empty alternative text.
 - A picture with a `width` and with a `height` of not more than 16 keeps this size. Use it for the bars of a chart in a table.
+- A higher picture with a `width` of not more than 64 is an icon. All icons have the same size.
+  With `align="right"` or `align="left"`, the text starts beside the icon.
 - The exporter keeps the original code indentation. Long lines can wrap on screen.
 - In a Persian book, a block without a programming language can hold a prompt or a message. It has the font of the text.
   If such a block shows program output with Persian words, put it in `<div dir="ltr">`. Then its columns run from left to right.

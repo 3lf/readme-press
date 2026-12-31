@@ -384,3 +384,66 @@ test('the number of an EPUB note does not touch the code or the edge, and a copy
   assert.equal(hidden, 1);
   assert.equal(note, 'Line 1 · Title 0 Text.'); // A screen reader finds the line without the style sheet.
 });
+
+test('EPUB icons have one size beside their text, and short pairs stay on one line at each page width', async (t) => {
+  const icon = (side) => `<img ${side} src="icon.svg" width="36" height="36" alt="">`;
+  const page = await openChapter(t, [
+    `| ${icon('')} نشونه | ${icon('')} علت | ${icon('')} تست |`, '|---|---|---|', '| متن وسط جواب گیر می‌کنه | یه درخواست بلند دیگه | زمان رسیدن رو بنویس |', '',
+    `<table><tr><td>${icon('align="right"')}\n\n**لازم داری:** یه متن که از یک خط بیشتره و دور عکس می‌ره.\n\n</td></tr></table>`, '',
+    `<details><summary>${icon('')} جواب‌ها</summary>\n\nمتن\n\n</details>`, '',
+    '| مدل | بیت برای هر وزن | حجم | تولید توکن |', '|---|---|---|---|', '| Q8 | ۸٫۵۰ | ۱۴٫۹۶ GiB | ۵۱ توکن در ثانیه |', '',
+    '| دستگاه | ظرفیت | پهنای باند | اوج محاسبه | نقطه تلاقی |', '|---|---|---|---|---|', '| Apple M4 Pro | ۴۸ GiB | ۳٬۳۵۰ GB/s | ۷٫۵ TFLOP/s | ۳۴ |', '',
+    ...Array.from({ length: 6 }, (_, i) => `${'متن '.repeat(i + 1)}یعنی $\`x_${i} = 0.785\`$. بعد از « توکن» با \`--max-num-seqs\` و ۱۴٫۹۶ GiB حافظه.\n`),
+  ].join('\n'), { language: 'fa', config: { security: { rawHtml: 'trusted' } }, files: { 'icon.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><circle cx="24" cy="24" r="20"/></svg>' } });
+  for (let width = 270; width <= 430; width += 10) {
+    await setPage(page, width, 100, false);
+    const { icons, pairs } = await page.evaluate(() => {
+      const box = (node) => node.getBoundingClientRect(), range = document.createRange();
+      const icons = [...document.querySelectorAll('img')].map((image) => {
+        const texts = document.createTreeWalker(image.closest('th, td, .answer-summary'), NodeFilter.SHOW_TEXT);
+        while (texts.nextNode() && !texts.currentNode.data.trim());
+        const start = texts.currentNode.data.search(/\S/u);
+        range.setStart(texts.currentNode, start);
+        range.setEnd(texts.currentNode, start + 1);
+        return { size: box(image).width, beside: box(range).top < box(image).bottom && box(range).right <= box(image).left };
+      });
+      const middle = (node, last) => { // The middle of the first or last letter.
+        while (node.firstChild) node = last ? node.lastChild : node.firstChild;
+        const start = last ? node.length - 1 : 0;
+        range.setStart(node, start);
+        range.setEnd(node, start + 1);
+        const { top, bottom } = box(range);
+        return (top + bottom) / 2;
+      };
+      // Each pair needs both sides of its space, or all of its text, on one line.
+      const pairs = [...document.querySelectorAll('.keep:not(.wide *), .stop')].map((pair) => {
+        const space = pair.textContent === ' ', from = space ? pair.previousSibling : pair, to = space ? pair.nextSibling : pair;
+        return [from.textContent.slice(-9) + '|' + to.textContent.slice(0, 9), Math.abs(middle(from, space) - middle(to, !space))];
+      });
+      return { icons, pairs };
+    });
+    assert.equal(icons.length, 5);
+    for (const { size, beside } of icons) assert.ok(size > 20 && size < 30 && beside, `${width}px: ${size} ${beside}`);
+    assert.equal(pairs.length, 25);
+    for (const [pair, distance] of pairs) assert.ok(distance < 12, `${pair} at ${width}px: ${distance}`);
+    const letters = await page.evaluate(() => Number.parseFloat(getComputedStyle([...document.querySelectorAll('table')].at(-1)).fontSize));
+    if (width >= 300) assert.ok(letters > 12, `${width}px: ${letters}`); // Amounts do not make a wide table too small.
+    await setPage(page, width, 150, false); // An amount does not make a table wider than the page.
+    const edges = await page.evaluate(() => [...document.querySelectorAll('table')].map((table) => [table.getBoundingClientRect().left, table.getBoundingClientRect().right]));
+    for (const [left, right] of edges) assert.ok(left >= 0 && right <= width, `${width}px: ${left} ${right}`);
+    const units = await page.evaluate(() => [...document.querySelectorAll('td bdi')].filter((unit) => /^(?:GiB|GB|TFLOP)/u.test(unit.textContent)).map((unit) => [unit.textContent, unit.getClientRects().length]));
+    assert.equal(units.length, 4);
+    if (width >= 300) for (const [unit, lines] of units) assert.equal(lines, 1, `${unit} at ${width}px`); // The line breaks before the unit and not in it.
+  }
+});
+
+test('the general rules of a reader do not change the lists and formulas of an EPUB', async (t) => {
+  const page = await openChapter(t, '1. متن\n2. متن\n\nیعنی $`1024 + 5`$ توکن.', { language: 'fa' });
+  // ReadiumCSS has these rules before the style sheet of a book.
+  await page.evaluate(() => document.head.insertAdjacentHTML('afterbegin', '<style>body { font-variant-numeric: oldstyle-nums; } ul, ol { padding-left: 5%; }</style>'));
+  const { list, right, left, math } = await page.evaluate(() => {
+    const ol = getComputedStyle(document.querySelector('ol'));
+    return { list: ol.listStyleType, right: ol.paddingRight, left: ol.paddingLeft, math: getComputedStyle(document.querySelector('mn')).fontVariantNumeric };
+  });
+  assert.deepEqual([list, right, left, math], ['persian', '24px', '0px', 'lining-nums']);
+});
