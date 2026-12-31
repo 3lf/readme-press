@@ -52,6 +52,14 @@ test('GitHub math remains opt-in and preserves prices, code and RTL text', async
   assert.match(addContentStyles('<head></head>', config), /assets\/katex\/katex.min.css/u);
 });
 
+test('PowerShell commands get the same colored code panel as Bash commands', async (t) => {
+  const config = await configFor(t);
+  for (const [lang, code] of [['bash', 'export NAME="value"'], ['powershell', '$env:NAME = "value"']]) {
+    const { chapters } = await transformReadme(prefix + '```' + lang + '\n' + code + '\n```', config);
+    assert.match(chapters[1].html, new RegExp(`<div class="codeblock" dir="ltr" data-lang="${lang}">.*style="color:#`, 'su'));
+  }
+});
+
 test('math errors identify their Markdown source and reject untrusted commands', async (t) => {
   const config = await configFor(t);
   config.math = true;

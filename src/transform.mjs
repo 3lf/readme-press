@@ -577,7 +577,7 @@ async function renderCodeBlocks(root, ctx) {
         type: 'html',
         value: `<pre dir="${dir}"><code dir="${dir}">${escapeHtmlText(node.value)}</code></pre>`,
       };
-    } else if (['python', 'bash', 'json', 'js', 'javascript', 'yaml'].includes(lang)) {
+    } else if (['python', 'bash', 'powershell', 'json', 'js', 'javascript', 'yaml'].includes(lang)) {
       const html = await highlight(node.value, lang);
       // long listings must be allowed to fragment across pages
       const long = node.value.split('\n').length > 24 ? ' codeblock--long' : '';
