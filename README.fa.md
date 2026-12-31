@@ -12,25 +12,17 @@
 
 ## نسخهٔ گوشی رو با یه کتاب نمونه امتحان کن
 
-**امکانات این بخش هنوز منتشر نشدن.** پکیج npm و اکشن گیت‌هاب نسخهٔ `0.4.0` با همون روش تک‌فایلی پایین کار می‌کنن.
+**امکانات این بخش از نسخهٔ `0.5.0` به بعد کار می‌کنن.** با `npx readme-press version` ببین نسخهٔ خودت چنده.
 
-برای ساخت [نسخهٔ EPUB](./docs/epub.md)، این دو تا دستور رو توی پوشهٔ همین ریپو با Node.js نسخهٔ ۲۲ یا ۲۴ اجرا کن.
+برای ساخت [نسخهٔ EPUB](./docs/epub.md)، اول [پکیج رو نصب کن و فایل‌های نمونه رو کپی کن](#اولین-pdf-را-بساز).
+بعد این دستور رو توی پوشهٔ `starter-book` اجرا کن. لازم نیست قبلش PDF بسازی.
 فایل `starter.epub` رو روی گوشی باز کن و فونت رو بزرگ کن. می‌بینی که متن خودش رو با عرض صفحه تنظیم می‌کنه.
 
 ```sh
-npm ci
-node bin/readme-press.mjs epub --config examples/starter/readme-press.config.mjs --out starter.epub
+npx readme-press epub --config readme-press.config.mjs --out starter.epub
 ```
 
-اگه کتابت توی یه ریپوی جداست، فرض کن پوشهٔ `my-book` کنار پوشهٔ `readme-press` باشه.
-دستورهای راهنما رو از توی `my-book` اجرا کن. به‌جای `npx readme-press` مسیر ابزار رو بده، مثلاً این‌طوری.
-
-```sh
-node "$PWD/../readme-press/bin/readme-press.mjs" epub --config book.mjs --out book.epub
-```
-
-توی `my-book/book.mjs` هم تابع‌ها رو از همین نسخه بگیر.
-مثلاً برای `defineConfig` بنویس `import { defineConfig } from '../readme-press/src/index.mjs';`.
+اکشن گیت‌هاب PDF رو می‌سازه و چک می‌کنه. EPUB و بقیهٔ دستورهای جدید رو از خط فرمان اجرا کن.
 
 - **هر فصل توی یه فایل جداست؟** [ترتیب فصل‌ها رو از فهرست README بگیر](./docs/sources.md). قبل از پوش، [حجم فایل‌ها، عکس‌ها و لینک‌ها رو چک کن](./docs/github.md). می‌تونی یه فایل بزرگ رو از سر فصل بعدی دو تکه کنی و نتیجه رو توی یه پوشهٔ جدا ببینی.
 - **خروجی توی کتاب با چیزی که موقع اجرا دیدی می‌خونه؟** [کد و نتیجه‌ش رو با فایل اصلی و خروجی ذخیره‌شده مقایسه کن](./docs/content.md). لازم نیست کد رو دوباره اجرا کنی. می‌تونی زیر کد توضیح بذاری و فرمول‌ها رو هم توی کتاب بیاری.
@@ -41,7 +33,7 @@ node "$PWD/../readme-press/bin/readme-press.mjs" epub --config book.mjs --out bo
 
 ## شروع با یه فایل Markdown
 
-برای استفاده از نسخهٔ منتشرشده، اول ساختار فایل رو چک کن.
+اگه کل کتابت توی یه فایله، قبل از نصب ساختارش رو چک کن.
 
 - اول یک تیتر سطح یک برای مقدمه، بعد یک تیتر سطح یک برای فهرست دستی GitHub و بعد تیترهای سطح یک برای فصل‌ها داری.
 - نام مقدمه، فهرست و فصل آغازین هر بخش رو می‌تونی دقیقاً در فایل تنظیمات بنویسی. نام‌ها باید با تیترهای منبع یکی باشن.
@@ -65,7 +57,7 @@ node "$PWD/../readme-press/bin/readme-press.mjs" epub --config book.mjs --out bo
 
 ## اولین PDF را بساز
 
-> از نسخهٔ `0.4.0`، فایل‌های نمونه همراه [پکیج npm](https://www.npmjs.com/package/readme-press) نصب می‌شن.
+> فایل‌های نمونه همراه [پکیج npm](https://www.npmjs.com/package/readme-press) نصب می‌شن.
 
 این تمرین رو در پوشه‌ای خالی انجام بده تا README موجودت جایگزین نشه. به Node.js نسخه ۲۲ یا ۲۴، Python 3، `qpdf` و Poppler نیاز داری. در macOS فرمان `brew install python poppler qpdf` و در Ubuntu فرمان `sudo apt-get install -y python3 poppler-utils qpdf` ابزارهای بیرونی رو نصب می‌کنه. npm مرورگر رندر و Mermaid رو همراه README Press نصب می‌کنه.
 
@@ -102,9 +94,9 @@ QA ساختار PDF، فونت‌ها، لینک‌ها، مقصدها، ابع�
 
 `README.md` و `readme-press.config.mjs` رو در مخزن خودت commit کن و [فایل workflow نمونه](./examples/starter/book.yml) رو به‌نام `.github/workflows/book.yml` اضافه کن. اگر از دستورهای نمونه بالا استفاده کردی، `package.json` و `package-lock.json` رو هم commit کن یا آگاهانه در `.gitignore` بذار. آماده‌سازی انتشار فایل‌های ثبت‌نشده رو بررسی می‌کنه؛ `node_modules/` و `dist/` می‌تونن بدون commit بمونن. این workflow از مسیر `readme-press.config.mjs` استفاده می‌کنه، `pipeline` رو اجرا می‌کنه و با `actions/upload-artifact` سه PDF، manifest، هش‌ها و یادداشت‌های نامزد انتشار رو نگه می‌داره.
 
-این فایل از [اکشن منتشرشدهٔ نسخهٔ `v0.4.0`](https://github.com/3lf/readme-press/releases/tag/v0.4.0) استفاده می‌کنه. هر وقت خواستی ابزار رو ارتقا بدی، تگ نسخه رو هم عوض کن.
+این فایل از [اکشن منتشرشدهٔ نسخهٔ `v0.5.0`](https://github.com/3lf/readme-press/releases/tag/v0.5.0) استفاده می‌کنه. هر وقت خواستی ابزار رو ارتقا بدی، تگ نسخه رو هم عوض کن.
 
-در مخزنت به **Actions > Build book > Run workflow** برو. بعد از پایان اجرا، صفحه همون run رو باز کن و **starter-book-pdfs** رو از بخش **Artifacts** دانلود کن. ZIP شامل فایل‌های PDF است. نسخه Action در workflow روی `v0.4.0` pin شده.
+در مخزنت به **Actions > Build book > Run workflow** برو. بعد از پایان اجرا، صفحه همون run رو باز کن و **starter-book-pdfs** رو از بخش **Artifacts** دانلود کن. ZIP شامل فایل‌های PDF است. نسخه Action در workflow روی `v0.5.0` pin شده.
 
 `build` فقط PDF می‌سازه. `qa` خروجی موجود رو بررسی می‌کنه. `pipeline` همه نسخه‌های تنظیم‌شده رو می‌سازه، QA رو اجرا می‌کنه و هش و یادداشت محلی برای نامزد انتشار آماده می‌کنه. نسخه `v0.0.0-preview.1` در نمونه فقط یک برچسب نامزد است. آپلود artifact امکان دانلود فایل از run رو می‌ده؛ README Press و این workflow هیچ انتشار GitHub یا npm برای پروژه تو انجام نمی‌دن.
 

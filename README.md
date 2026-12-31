@@ -18,27 +18,19 @@
 README Press builds normal, print and high-quality PDFs from the Markdown you keep in your repository.
 Each edition includes a cover, contents, bookmarks and internal links. Run the checks before you share it.
 
-## Try the new tools from source
+## Try the new tools
 
-**These features are unreleased.** The npm package and GitHub Action at `v0.4.0` use the single-file workflow below.
+**These tools need version `0.5.0` or later.** Run `npx readme-press version` to check yours.
 
-To try the [EPUB edition](./docs/epub.md), run these commands in this checkout with Node.js 22 or 24.
+To try the [EPUB edition](./docs/epub.md), first [install the package and copy the starter files](#get-your-first-pdf).
+Then run this command in `starter-book`. It does not need a PDF.
 Open `starter.epub` on your phone. Increase the font size to see the text fit the screen.
 
 ```sh
-npm ci
-node bin/readme-press.mjs epub --config examples/starter/readme-press.config.mjs --out starter.epub
+npx readme-press epub --config readme-press.config.mjs --out starter.epub
 ```
 
-For a separate book, put `my-book` beside this `readme-press` checkout.
-Run the commands from `my-book`. Use the checkout CLI in place of `npx readme-press` in the guides.
-
-```sh
-node "$PWD/../readme-press/bin/readme-press.mjs" epub --config book.mjs --out book.epub
-```
-
-In `my-book/book.mjs`, import helpers from the same checkout.
-For example, use `import { defineConfig } from '../readme-press/src/index.mjs';`.
+The GitHub Action builds and checks PDFs. Use the command line for the EPUB and the other new commands.
 
 - **Organize the chapters.** [Use the order in your README](./docs/sources.md). [Check file sizes, images and links](./docs/github.md) before you push. Preview a chapter split in a separate folder.
 - **Check the examples.** [Compare code and recorded output](./docs/content.md) without a new run. Add notes below the code and typeset equations. [Check exercise links and build a bilingual index](./docs/study.md).
@@ -48,7 +40,7 @@ For example, use `import { defineConfig } from '../readme-press/src/index.mjs';`
 
 ## Start with a single file
 
-Check the structure of your Markdown before you install the published version.
+For a book in one Markdown file, check its structure before you install README Press.
 
 - It has a level-one introduction heading, then a level-one hand-written GitHub contents heading, then level-one chapter headings.
 - You can name the introduction, contents, and first chapter of each part in a small config file. These names must match the source headings exactly.
@@ -72,7 +64,7 @@ This is one rendered page from the starter PDF. The [latest release](https://git
 
 ## Get your first PDF
 
-> The [npm package](https://www.npmjs.com/package/readme-press) includes the starter files from version `0.4.0`.
+> The [npm package](https://www.npmjs.com/package/readme-press) includes the starter files.
 
 Use an empty directory for this trial so the starter cannot replace an existing README. You need Node.js 22 or 24, Python 3, `qpdf`, and Poppler. On macOS, install the external tools with `brew install python poppler qpdf`; on Ubuntu, use `sudo apt-get install -y python3 poppler-utils qpdf`. npm installs the browser renderer and Mermaid with README Press.
 
@@ -109,7 +101,7 @@ File size depends on the source images and page backgrounds; the text-only start
 
 Commit `README.md` and `readme-press.config.mjs` to your own repository, then add [this workflow](./examples/starter/book.yml) as `.github/workflows/book.yml`. If you used the local starter commands above, also commit `package.json` and `package-lock.json`, or deliberately ignore them. Release preparation checks for uncommitted files; `node_modules/` and `dist/` may stay untracked.
 
-> The workflow uses the [published Action](https://github.com/3lf/readme-press/releases/tag/v0.4.0) at `v0.4.0`. Change the tag only when you upgrade.
+> The workflow uses the [published Action](https://github.com/3lf/readme-press/releases/tag/v0.5.0) at `v0.5.0`. Change the tag only when you upgrade.
 
 ```yaml
 name: Build book
@@ -125,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: 3lf/readme-press@v0.4.0
+      - uses: 3lf/readme-press@v0.5.0
         with:
           command: pipeline
           config: readme-press.config.mjs

@@ -6,15 +6,26 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 
 ## [Unreleased]
 
+Release-specific changes are added here by their release pull request.
+
+## [0.5.0] - 2026-12-31
+
+A 0.4.0 config still works with the default checks. Node.js 22 and 24, the PDF commands and the Action inputs stay the same.
+Read the notes under "Changed" before you upgrade.
+
 ### Added
 
 - Build a book from an ordered list of Markdown files. Optionally read that list from a README with `sourcesFromToc`.
 - Map source blocks to PDF pages. Inspect a page or file with `inspect` and check the printed link targets.
 - Compare two local PDF builds with `diff`. Review source changes, page movement and marked images in Markdown.
-- Use trusted hooks to customize the layout and PDF. Configure the renderer timeout for large books.
+- Use trusted hooks to customize the layout and PDF. Set the QR colors, the PDF compression and the render timeout.
 - Enable local KaTeX equations. Check code samples against named regions and link to a specific revision.
 - Preview book covers and links with `showcase`. Use `--write` to update the marked section of a GitHub README.
 - Export a separate EPUB 3 with reflowable text. Choose MathML or images for equations.
+  Add the bundled fonts or the page numbers of a PDF edition if you need them.
+  Wide formulas and tables fit a narrow page, and all text stays visible at a page break.
+  The columns of program output stay in place on a phone if all rows fit.
+  The picture for `--cover` is the complete cover, so it must contain the title and the author.
 - Check PDF text in its own page region with `proof`. Compare Poppler and PDFium results if necessary.
 - Find a printed page or a source line with `locate`. Add PDF page labels and a repository link in the footer.
 - Check local Markdown links, images and file sizes with `github`. Preview a split with updated links in a new directory.
@@ -22,22 +33,37 @@ project follows semantic versioning within its pre-1.0 compatibility policy.
 - Check output excerpts against local JSON recordings. Attach explanations to specific code lines and keep them outside the code.
 - Check exercise, hint and answer links with `study`. Generate a bilingual Markdown index with optional page numbers.
 - Assemble local files for several volumes with `collection`. Check editions, file names and hashes before publication.
-- Use `powershell` for a code fence in a PDF. It gets the same colored code panel as `bash`.
+- A `powershell` code fence in a PDF gets the same colored code panel as `bash`.
 
 ### Changed
 
-- TypeScript users must replace interface extensions of `ReadmePressConfig` and `LoadedConfig` with intersections (`&`).
-  Check `structure` before you call `selectBook` on a general config. See the [migration examples](./docs/programmatic-api.md#typescript-migration-for-single-files).
+- **Build your PDFs again after the upgrade.** `qa` and `release prepare` stop with `stale build` for PDFs from 0.4.0.
+  Keep a copy of the old output folder first. Then use `diff` to compare the old and the new PDFs.
+- **TypeScript:** `ReadmePressConfig` and `LoadedConfig` are now union types. JavaScript configs need no change.
+  - Replace `interface MyConfig extends ReadmePressConfig` with an intersection (`&`).
+  - `source` can be a list of files. Check that it is a string before you use string methods.
+  - `structure` can be absent for a list of files. Check it before you read it or call `selectBook`.
+  - See the [migration examples](./docs/programmatic-api.md#typescript-migration-for-single-files).
+- **Custom themes:** An image and text in the same link now stay in one paragraph.
+  Copy the `a > img.diagram` and `a > img.diagram--tall` rules from the bundled `themes/lapis-rtl/book.css`.
+  Without them, a large image runs off the page.
+- **Custom config keys:** `sourceMap`, `proof`, `pageLabels`, `math`, `examples`, `hooks`, `renderTimeoutMs` and `recompress` are now core settings.
+  Rename your own keys with these names. This affects only configs with `security.strictConfig: false`.
 
 ### Fixed
 
-- Put the full stop of a Persian sentence on the correct side of a Latin word, also after a formula. English sentences and abbreviations such as U.S. stay whole.
-- Read lists of Latin names from right to left in EPUB chapter titles and contents. Keep brackets beside the Persian text when a name wraps.
-- Wrap wide MathML formulas on a narrow EPUB page, or make them smaller. Some readers did not show a formula that was wider than the page.
-- Keep each line of a paragraph at an EPUB page break. In WebKit page mode, some lines were lost.
-- Show all rows of a table in EPUB page mode. Readers with Chromium lost the rows after the first page. WebKit did not draw a table that was wider than the page.
-- Keep words and numbers whole in the narrow columns of an EPUB table. A wide table gets a smaller font.
-- Keep the columns of a text table, for example of program output, on a phone. Its font gets smaller if all rows then fit.
+- In right-to-left text, the full stop after a Latin word is on the correct side.
+- A list of Latin names in brackets, such as (Attention، RMSNorm), reads from right to left in titles, contents and text.
+- An image and text in the same link stay together. In 0.4.0, the image moved to a separate panel.
+- A heading such as `Intro 1` no longer gets the same ID as a second `Intro`. Its contents entry and its bookmark open the correct page.
+- An HTML table with up to 12 rows stays on one page, as a Markdown table does.
+- Footnotes work in a book with a source map. A list of files has a source map by default. For a single file, set `sourceMap: true`.
+- `qa` accepts a book that uses the same image more than once.
+
+### Security
+
+- Update `sharp`, `ws`, `zod`, `dompurify`, `parse5`, `es-toolkit`, `i18next`, `semver` and `katex` in the locked dependencies.
+  On 2026-12-31, `npm audit` found 21 packages with known issues in a new 0.4.0 install and none in 0.5.0.
 
 ## [0.4.0] - 2026-10-01
 
@@ -121,7 +147,8 @@ Explicit 0.2.x compatibility settings remain supported. See the
 - A reusable composite GitHub Action and guarded release workflows.
 - Clean-install npm package smoke testing and expanded PDF QA.
 
-[Unreleased]: https://github.com/3lf/readme-press/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/3lf/readme-press/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/3lf/readme-press/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/3lf/readme-press/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/3lf/readme-press/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/3lf/readme-press/compare/v0.2.0...v0.2.1
