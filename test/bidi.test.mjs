@@ -145,6 +145,53 @@ test('bidi analysis preserves logical order and classifies structured text', () 
   );
 });
 
+const isolates = (text, before) => {
+  const segments = segmentBidiText(text, before);
+  assert.equal(segments.map((segment) => segment.text).join(''), text);
+  return segments.filter(({ direction }) => direction).map((segment) => segment.text);
+};
+
+test('a full stop after a Latin word ends the Persian sentence outside the isolate', () => {
+  for (const [text, expected] of [
+    ['۵۰۰ MiB. توی جدول', ['۵۰۰', 'MiB']],
+    ['یعنی ۲٫۹۴ GiB.', ['۲٫۹۴', 'GiB']],
+    ['یه RTX 4090. دومی', ['RTX 4090']],
+    ['با Python 3.12. بعد', ['Python 3.12']],
+    ['فایل train.py. بعد', ['train.py']],
+    ['صدک p99.9. بعد', ['p99.9']],
+    ['نسخه v2.0.1. بعد', ['v2.0.1']],
+    ['صفحه https://example.com/a.html. بعد', ['https://example.com/a.html']],
+    ['پوشه src/lib/. بعد', ['src/lib/']],
+    ['با mode=auto. بعد', ['mode=auto']],
+    ['(روی GPU.) بعد', ['GPU']],
+  ]) assert.deepEqual(isolates(text), expected, text);
+  assert.deepEqual(isolates(' KiB. توی کارت', 'می‌شه ۲٬۰۱۶'), ['KiB']);
+
+  for (const text of [
+    'Python 3.12', 'train.py', 'p99.9', 'v2.0.1', 'e.g.', 'U.S.', 'wait...', 'Dr. GRPO',
+    'https://example.com/a.html', 'src/lib/a.py',
+  ]) assert.deepEqual(isolates(`متن ${text} متن`), [text], text);
+});
+
+test('a full stop stays in a complete English sentence', () => {
+  const english = 'Read the guide. Then run the tests.';
+  assert.deepEqual(isolates(english), [english]);
+  for (const text of [`این رو بفرست. ${english} بعد صبر کن.`, `بنویس «${english}» و بفرست.`]) {
+    assert.deepEqual(isolates(text), [english], text);
+  }
+  assert.deepEqual(isolates(`یه پیام (${english}) بفرست`), [`(${english})`]);
+});
+
+test('Persian punctuation separates Latin words', () => {
+  for (const [text, expected] of [
+    ['از صفر؛ Attention، RMSNorm و SwiGLU', ['Attention', 'RMSNorm', 'SwiGLU']],
+    ['روش RAG؛ MCP', ['RAG', 'MCP']],
+    ['دو روش (EAGLE-3، MTP) داریم', ['EAGLE-3', 'MTP']],
+    ['بردار (۲، ۶) و [۲، ۶]', ['(۲، ۶)', '[۲، ۶]']],
+    ['روی GPU؟ با CPU! یا RAM: «KV»', ['GPU', 'CPU', 'RAM', 'KV']],
+  ]) assert.deepEqual(isolates(text), expected, text);
+});
+
 test('currency keeps its prefix in RTL table cells and highlighted output comments', async () => {
   const markdown = `# مقدمه\n\nمتن.\n\n# فهرست\n\n- فصل\n\n# فصل\n\n| مدل | هزینه |\n|-----|-------|\n| نمونه | $30.00 |\n\n\`\`\`python\n# خروجی: ورودی: $0.0050 | کل: $0.0200\n\`\`\`\n`;
   const result = await transformReadme(markdown, transformConfig());

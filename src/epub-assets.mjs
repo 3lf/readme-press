@@ -3,6 +3,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { flowFormula } from './epub-math.mjs';
 import { escapeHtmlAttribute as attr } from './html.mjs';
 import { resolveContainedSource } from './paths.mjs';
 
@@ -54,9 +55,10 @@ async function equationImages(equations, save) {
         }
         const png = await page.screenshot({ type: 'png', clip, captureBeyondViewport: true });
         const href = save('png', png);
-        seen.set(item.formula, `<img src="${href}" alt="${attr(item.tex)}" style="width:${clip.width / 20}em" />`);
+        const width = clip.width / 20;
+        seen.set(item.formula, { width, markup: `<img src="${href}" alt="${attr(item.tex)}" style="width:${width}em" />` });
       }
-      item.markup = seen.get(item.formula);
+      Object.assign(item, seen.get(item.formula));
     }
   } finally {
     await browser.close();
@@ -95,6 +97,7 @@ export async function prepareAssets(config, result, cover, epub) {
       // a single slot when the operator appears in a subscript or a fraction.
       item.markup = item.markup.replace(/(<mi[^>]*>[^<]+<\/mi><mo>\u2061<\/mo>)/gu, '<mrow>$1</mrow>');
       if (!item.markup.startsWith('<math ')) throw new Error('Invalid KaTeX MathML output.');
+      Object.assign(item, flowFormula(item.markup, item.displayMode));
     }
   }
   return { assets, images, coverImage };

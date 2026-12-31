@@ -25,6 +25,7 @@ Readers can override the fonts.
 - Keep images local. The exporter rejects remote image sources even when the PDF permits them.
 - Use a trusted config. A JavaScript config runs with the permissions of your account.
 - Print hooks and PDF cover templates do not run for EPUB.
+- The exporter adds no text to the cover image. Use an image that already shows the title and the author.
 - Keep the text of your links and images meaningful. Decorative images can use empty alternative text.
 - The exporter keeps the original code indentation. Long lines can wrap on screen.
 
@@ -42,6 +43,17 @@ The image option uses the local KaTeX fonts and Chromium.
 Each picture has its source expression as alternative text.
 Add an explanation in the text for readers who cannot interpret the notation.
 Mermaid diagrams also require Chromium. The EPUB does not run scripts.
+
+With MathML, a wide formula wraps on a narrow page.
+The exporter cuts it between two formulas, or before a relation, a sum or a product.
+Each part is a complete MathML element, and the parts keep their order.
+Fractions, roots and brackets with a flexible height stay whole.
+If a part is still too wide, a reader with CSS container queries makes the formula smaller.
+A formula never needs a sideways scroll. Some readers hide a block that scrolls in page mode.
+
+A table does not scroll sideways, so its rows can continue on the next page.
+Each column is as wide as its longest word or number. If the table does not fit, it gets a smaller font.
+Below 60% of the normal font size, words can break. Very long words, for example file names, can always break.
 
 ## Link to the pages of a PDF edition
 

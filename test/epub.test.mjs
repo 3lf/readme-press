@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { unzipSync } from 'fflate';
+import katex from 'katex';
 import { parseCliArgs, runCli } from '../src/cli.mjs';
+import { flowFormula } from '../src/epub-math.mjs';
 import { runEpub } from '../src/epub.mjs';
 
 function book(t, markdown, options = {}) {
@@ -109,6 +111,57 @@ test('EPUB CLI exports local MathML and reports errors before publication', asyn
   assert.doesNotMatch(xml('chapter-1.xhtml'), /<script|<style/iu);
 });
 
+test('a wide formula becomes complete MathML parts with the same elements in the same order', () => {
+  const render = (tex, displayMode) => katex.renderToString(tex, { displayMode, output: 'mathml' })
+    .replace(/^<span class="katex">|<\/span>$/gu, '');
+  const elements = (markup) => markup.replaceAll('&#x3C;', '&lt;').replaceAll('&gt;', '>')
+    .replace(/<\/?(?:math|semantics|mrow)\b[^>]*>|<annotation.*?<\/annotation>| form="infix"/gsu, '');
+  const parts = (tex, display) => flowFormula(render(tex, display), display).markup.match(/<math.*?<\/math>/gsu);
+  // Each ¦ is a cut. The fragments between the cuts are the expected parts.
+  for (const [display, source] of [
+    [true, String.raw`L(N, D) = E + \frac{A}{N^\alpha} + \frac{B}{D^\beta}`],
+    [true, String.raw`\text{score} = |q|\,|k|\,\cos\big((\alpha + m) - (\beta + n)\big) ¦= |q|\,|k|\,\cos(\alpha - \beta)`],
+    [true, String.raw`x = (-1)^s ¦\times 2^{e - 127} ¦\times \left(1 + \frac{f}{128}\right)`],
+    [true, String.raw`-\text{the first part} ¦+ 2 \times 3 ¦+ \text{second} ¦= -\text{long result}`],
+    [true, String.raw`w = \left(\text{one long part} + \text{another long part} + \text{the third part}\right)`],
+    [true, String.raw`\text{some set} ¦\stackrel{\text{def}}{=} 1000! ¦+ \text{a long part} ¦+ \text{other}`],
+    [false, String.raw`512 + 3 \times 1000 ¦= 3512`],
+    [false, String.raw`[0.348, 0.246, ¦0.191, 0.130, ¦0.085]`],
+  ]) {
+    const found = parts(source.replaceAll('¦', ''), display);
+    assert.deepEqual(found.map(elements), source.split('¦').map((tex) => elements(render(tex, display))), source);
+    if (found.length === 1) assert.match(found[0], /<annotation encoding="application\/x-tex">/u);
+  }
+  // A sign keeps its space at the start of a part. The first sign of a formula has none.
+  const signs = (tex, display) => parts(tex, display).join('').match(/<mo[^>]*>[−+=](?=<\/mo>)/gu);
+  assert.deepEqual(signs(String.raw`-\text{the first part} + \text{second long part} = -\text{result}`, true),
+    ['<mo>−', '<mo form="infix">+', '<mo form="infix">=', '<mo>−']);
+  assert.deepEqual(signs('[-0.3333, +0.6667, -0.3333]', false), ['<mo>−', '<mo form="infix">+', '<mo form="infix">−']);
+  // Two formulas in one block have a space that disappears at the end of a line.
+  const { markup, style } = flowFormula(render(String.raw`\text{first} = 12.5 \qquad\Rightarrow\qquad \text{second} = 0.25`, true), true);
+  assert.match(markup, /<\/math><\/bdi> <bdi dir="ltr"><math[^>]*><mo>⇒/u);
+  assert.match(style, /^--width:[\d.]+;word-spacing:1.75em$/u);
+});
+
+test('EPUB records the longest word of each table column, also below a title above all columns', async (t) => {
+  const o = book(t, { 'a.md': ['# Tables',
+    '| Model | Size |\n|---|---|\n| gpt-oss-20b | 131,072 |\n| `a_long_file_name.py` | $`1024 \\times 768`$ |',
+    '<table><tr><td colspan="2">A long title</td></tr><tr><td>One</td><td>131,072 GiB</td></tr></table>',
+    '<table><tr><td rowspan="2">Two rows</td><td>One</td></tr><tr><td>Two</td></tr></table>',
+    '<table><tr><td>One <table><tr><td>inside</td></tr></table></td></tr></table>',
+  ].join('\n\n') }, { math: true });
+  await runEpub(o);
+  const doc = open(o.out).xml('chapter-1.xhtml');
+  const cells = [...doc.matchAll(/<(table|t[dh])\b(?:[^>]* style="([^"]*)")?/gu)];
+  assert.deepEqual(cells.map(([, tag, style = '']) => `${tag} ${style}`.trim()), [
+    'table --width:13.8', 'th --column:8.8', 'th --column:5.9', 'td', 'td', 'td', 'td', // The file name counts as 8em.
+    'table --width:7.1', 'td', 'td --column:2.8', 'td --column:4.8',
+    'table', 'td', 'td', 'td',
+    'table --width:3.8', 'td --column:4.1', 'table', 'td',
+  ]);
+  assert.doesNotMatch(doc, /tabindex/u);
+});
+
 test('EPUB keeps relative links for a single source on the requested revision', async (t) => {
   const o = book(t, {
     'guide.md': '# Intro\n\n# Contents\n\n# Start\n\n[Data](values.txt)',
@@ -149,6 +202,29 @@ test('trusted author HTML cannot transfer active content into the EPUB', async (
   const { xml } = open(o.out);
   assert.match(xml('chapter-1.xhtml'), /Keep this/u);
   assert.doesNotMatch(xml('chapter-1.xhtml'), /script|onclick|window\.fail|unsafe\(\)/iu);
+});
+
+test('EPUB titles, contents and sentences keep the order of Latin words in Persian text', async (t) => {
+  const title = 'بلوک Transformer؛ Attention، RMSNorm و SwiGLU';
+  const o = book(t, { 'a.md': [
+    `# ${title}`, '', '## روش Muon، muP و FP8', '', 'می‌شه $`2 + 3`$ KiB. توی کارت جا داره.', '',
+    'Read the guide. Then run the tests.', '', '## وقتی مدل خراب می‌شه (Model Collapse)', '',
+    'خطا (Loss = 2) و تابع `f(x)` و get(x) بمونه.',
+  ].join('\n') }, { math: true });
+  await runEpub(o);
+  const { xml } = open(o.out);
+  const marked = (value) => value.replace(/[A-Za-z][A-Za-z0-9]*/gu, (word) => `<bdi>${word}</bdi>`);
+  const plain = (value) => value.replace(/<bdi [^>]*>/gu, '<bdi>');
+  const chapter = plain(xml('chapter-1.xhtml')), nav = plain(xml('nav.xhtml'));
+  assert.ok(chapter.includes(`<title>${title}</title>`));
+  assert.ok(chapter.includes(`>${marked(title)}</h1>`));
+  assert.ok(nav.includes(`>${marked(title)}</a>`));
+  assert.ok(nav.includes(`>${marked('روش Muon، muP و FP8')}</a>`));
+  assert.ok(chapter.includes(' <bdi>KiB</bdi>. توی کارت'));
+  assert.ok(chapter.includes('<p><bdi>Read the guide. Then run the tests.</bdi></p>'));
+  assert.match(chapter, /خراب می‌شه \(<bdi>Model Collapse<\/bdi>\)<.*<\/h2>/u);
+  assert.ok(nav.includes('خراب می‌شه (<bdi>Model Collapse</bdi>)</a>'));
+  assert.match(chapter, /خطا \(<bdi>Loss = 2<\/bdi>\) و تابع .*f\(x\)<\/code> و <bdi>get\(x\)<\/bdi> بمونه/u);
 });
 
 test('single-file EPUB maps duplicate web names to the correct text and the contents', async (t) => {

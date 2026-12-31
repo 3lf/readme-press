@@ -50,6 +50,12 @@ Read the notes under "Changed" before you upgrade.
 - A heading such as `Intro 1` no longer gets the same ID as a second `Intro`. Links reach the correct heading.
 - A linked image has one link. The text beside it stays in the same paragraph.
 - `qa` accepts a book that uses the same image more than once.
+- Put the full stop of a Persian sentence on the correct side of a Latin word, also after a formula. English sentences and abbreviations such as U.S. stay whole.
+- Read lists of Latin names from right to left in EPUB chapter titles and contents. Keep brackets beside the Persian text when a name wraps.
+- Wrap wide MathML formulas on a narrow EPUB page, or make them smaller. Some readers did not show a formula that was wider than the page.
+- Keep each line of a paragraph at an EPUB page break. In WebKit page mode, some lines were lost.
+- Show all rows of a table in EPUB page mode. Readers with Chromium lost the rows after the first page. WebKit did not draw a table that was wider than the page.
+- Keep words and numbers whole in the narrow columns of an EPUB table. A wide table gets a smaller font.
 
 ### Security
 
