@@ -19,9 +19,9 @@ import { defineConfig } from 'readme-press/config';
 
 `runQa({ configFile, quality, releaseVersion, renderAll })` verifies the current manifest and artifacts and resolves to `{ failures: 0, manifest }`. It rejects when any QA gate fails.
 
-## Unreleased source features
+## Features from version 0.5.0
 
-The published package and Action at `v0.4.0` do not include this section's features.
+The features in this section need version `0.5.0` or later.
 The package root exports the functions below. See [the source guide](./sources.md) for the map format.
 
 ```js
