@@ -1,6 +1,7 @@
 import { visit } from 'unist-util-visit';
 import { escapeHtmlAttribute as attr, escapeHtmlText as text } from './html.mjs';
 import { hash } from './epub-assets.mjs';
+import { wrapLatinHtml } from './transform.mjs';
 
 // Rebuild just the reader-safe subset of the prepared tree. Do not transfer
 // print styles, event handlers, embedded frames or browser-specific attributes.
@@ -132,8 +133,13 @@ function chapterContent(chapter, index, { images, epub, pageStarts }) {
   return { body, links, hasMath, hasVisual };
 }
 
+// A name such as (Model Collapse) can wrap on a small screen. Keep each bracket
+// outside the LTR run, so it stays beside its Persian neighbour.
+const BRACKETS_RE = /(<bdi dir="ltr" class="bidi-isolate[^>]*>)\(([^<]*)\)<\/bdi>/gu;
+
 export function document(metadata, title, body, type = 'chapter') {
   const language = attr(metadata.language);
+  body = body.replace(BRACKETS_RE, '($1$2</bdi>)');
   if (type === 'chapter') body = `<section epub:type="chapter" role="doc-chapter">${body}</section>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${language}" xml:lang="${language}" dir="${metadata.direction}">
@@ -152,8 +158,8 @@ export function contentFiles(config, chapters, context, add) {
     const dest = chapter.targets.get(chapter.slug);
     if (!dest) throw new Error(`Missing chapter title in ${chapter.file}.`);
     const items = chapter.subheadings.filter((h) => h.depth === 2 && h.text)
-      .map((h) => `<li><a href="${chapter.targets.get(h.slug)}">${text(h.text)}</a></li>`).join('');
-    entries.push(`<li><a href="${dest}">${text(chapter.title)}</a>${items ? `<ol>${items}</ol>` : ''}</li>`);
+      .map((h) => `<li><a href="${chapter.targets.get(h.slug)}">${wrapLatinHtml(h.text)}</a></li>`).join('');
+    entries.push(`<li><a href="${dest}">${wrapLatinHtml(chapter.title)}</a>${items ? `<ol>${items}</ol>` : ''}</li>`);
     links += count;
   }
   return { links, contents: entries.join(''), visual };
