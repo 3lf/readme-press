@@ -25,6 +25,7 @@ Readers can override the fonts.
 - Keep images local. The exporter rejects remote image sources even when the PDF permits them.
 - Use a trusted config. A JavaScript config runs with the permissions of your account.
 - Print hooks and PDF cover templates do not run for EPUB.
+- The exporter adds no text to the cover image. Use an image that already shows the title and the author.
 - Keep the text of your links and images meaningful. Decorative images can use empty alternative text.
 - The exporter keeps the original code indentation. Long lines can wrap on screen.
 
