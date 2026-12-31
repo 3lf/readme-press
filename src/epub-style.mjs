@@ -41,8 +41,10 @@ math { overflow-wrap: normal; }
 /* Make a formula or a table smaller if it does not fit. --width is an estimate in em. */
 @supports (container-type: inline-size) {
 .equation > * { font-size: calc(1em * min(1, var(--room, 99) / var(--width, 1))); }
-/* Each column is as wide as its longest word. Below 60% of the font size, words can break. */
+/* Each column is as wide as its longest word. Below 60% of the font size, words can break.
+   A browser starts from 13px and not 16px for monospace text, but not below a size with calc(). */
 .table-wrap > table { font-size: calc(.94em * clamp(.6, var(--room, 99) / var(--width, 1), 1)); }
+.table-wrap code { font-size: .723em; }
 .table-wrap th, .table-wrap td { --column: 0; min-width: calc(1em * var(--column) * min(1, var(--room, 99) / var(--width, 1) / .6)); }
 ${steps}
 }

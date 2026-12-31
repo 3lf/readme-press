@@ -55,9 +55,8 @@ function assignTargets(chapters) {
   return index;
 }
 
-// Estimate the longest word of a table cell in em. The font of the reader is unknown and a header is
-// bold, so add 10%. In code, each letter needs 0.55em. A word of more than 8em can break, for example
-// a file name. A formula cannot break.
+// Estimate the longest word of a table cell in em. The font of the reader is unknown and a header
+// is bold, so add 10%. A word of more than 8em can break, for example a file name. A formula cannot.
 function longestWord(cell, equations) {
   let line = '', width = 0;
   visit(cell, (node) => {
@@ -69,7 +68,7 @@ function longestWord(cell, equations) {
     return SKIP;
   });
   const words = line.match(/[^\s\-\u2013\u2014]+[\-\u2013\u2014]*/gu) ?? []; // A line can break after a dash.
-  return Math.max(width, ...words.map((word) => Math.min(8, Math.max(1.1 * textWidth(word), 0.55 * word.length))));
+  return Math.max(width, ...words.map((word) => Math.min(8, 1.1 * textWidth(word))));
 }
 
 // A browser does not keep the words and numbers of a narrow column whole. Record the necessary

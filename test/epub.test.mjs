@@ -157,7 +157,7 @@ test('EPUB records the longest word of each table column, also below a title abo
     'table --width:13.8', 'th --column:8.8', 'th --column:5.9', 'td', 'td', 'td', 'td', // The file name counts as 8em.
     'table --width:7.1', 'td', 'td --column:2.8', 'td --column:4.8',
     'table', 'td', 'td', 'td',
-    'table --width:3.9', 'td --column:4.1', 'table', 'td',
+    'table --width:3.8', 'td --column:4.1', 'table', 'td',
   ]);
   assert.doesNotMatch(doc, /tabindex/u);
 });
